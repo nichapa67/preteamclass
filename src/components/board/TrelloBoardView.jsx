@@ -1,0 +1,759 @@
+import { useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import CalendarView from '../tools/CalendarView';
+import FilterPanel from './FilterPanel';
+import MindMapView from '../tools/MindMapView';
+import AddCard from './AddCard';
+import { MEMBERS, PRIORITIES, formatDueDate } from '../../lib/boardConstants';
+import CardDetail from './CardDetail';
+import BoardGroupSidebar from './BoardGroupSidebar';
+import {
+  ArrowLeft,
+  Filter,
+  Share2,
+  Plus,
+  ChevronDown,
+  ChevronUp,
+  X,
+  Trash2,
+  Copy,
+  LayoutGrid,
+  Calendar,
+  GitBranch,
+  Users,
+  FileText,
+  Check,
+} from 'lucide-react';
+
+const VIEW_OPTIONS = [
+  { key: 'แผนผังงาน', label: 'แผนผังงาน', icon: LayoutGrid },
+  { key: 'ปฏิทิน', label: 'ปฏิทิน', icon: Calendar },
+  { key: 'แผนที่ความคิด', label: 'แผนที่ความคิด', icon: GitBranch },
+];
+
+export default function TrelloBoardView({ assignment, onBack }) {
+  const [isBoardSidebarOpen, setIsBoardSidebarOpen] = useState(
+    () => window.innerWidth >= 768
+  );
+
+  // บนมือถือ: เปิดไว้เฉพาะ 'todo' คอลัมน์อื่นพับไว้ | บนจอใหญ่: เปิดทั้งหมด
+  const [collapsedCols, setCollapsedCols] = useState(() =>
+    window.innerWidth < 768 ? { doing: true, done: true } : {}
+  );
+
+  useEffect(() => {
+    const handleResize = () => {
+      const isDesktop = window.innerWidth >= 768;
+      setIsBoardSidebarOpen(isDesktop);
+      setCollapsedCols(isDesktop ? {} : { doing: true, done: true });
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const toggleColumn = (colId) => {
+    setCollapsedCols((prev) => ({ ...prev, [colId]: !prev[colId] }));
+  };
+
+  const [columns, setColumns] = useState([
+    {
+      id: 'todo',
+      title: 'สิ่งที่ต้องทำ',
+      cards: Array.from({ length: 7 }, (_, i) => ({ id: `t${i}`, title: 'Test' })),
+    },
+    { id: 'doing', title: 'กำลังทำ', cards: [{ id: 'd1', title: 'Test' }] },
+    { id: 'done', title: 'เสร็จ', cards: [{ id: 'f1', title: 'Test' }] },
+  ]);
+
+  const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isViewDropdownOpen, setIsViewDropdownOpen] = useState(false);
+  const [currentView, setCurrentView] = useState('แผนผังงาน');
+  const [files, setFiles] = useState(['ไฟล์งานที่ 1.pdf']);
+  const [copied, setCopied] = useState(false);
+
+  const [addCardColumnId, setAddCardColumnId] = useState(null);
+  const handleSubmitCard = (card) => {
+    setColumns((prev) =>
+      prev.map((col) =>
+        col.id === addCardColumnId ? { ...col, cards: [...col.cards, card] } : col
+      )
+    );
+    setAddCardColumnId(null);
+  };
+
+  const [openCard, setOpenCard] = useState(null); // { columnId, cardId }
+  const openColumn = columns.find((c) => c.id === openCard?.columnId);
+  const openCardData = openColumn?.cards.find((c) => c.id === openCard?.cardId);
+
+  const handleSaveCard = (updated) => {
+    setColumns((prev) =>
+      prev.map((col) =>
+        col.id === openCard.columnId
+          ? { ...col, cards: col.cards.map((c) => (c.id === updated.id ? updated : c)) }
+          : col
+      )
+    );
+    setOpenCard(null);
+  };
+
+  // ลากการ์ดเพื่อย้ายสถานะ HTML5 Drag & Drop
+  const [dragging, setDragging] = useState(null);
+  const [dragOver, setDragOver] = useState(null);
+
+  const moveCard = (fromColId, toColId, cardId, beforeCardId = null) => {
+    if (cardId === beforeCardId) return;
+    setColumns((prev) => {
+      const card = prev.find((c) => c.id === fromColId)?.cards.find((c) => c.id === cardId);
+      if (!card) return prev;
+      return prev
+        .map((col) =>
+          col.id === fromColId ? { ...col, cards: col.cards.filter((c) => c.id !== cardId) } : col
+        )
+        .map((col) => {
+          if (col.id !== toColId) return col;
+          const cards = [...col.cards];
+          const idx = beforeCardId ? cards.findIndex((c) => c.id === beforeCardId) : -1;
+          if (idx === -1) cards.push(card);
+          else cards.splice(idx, 0, card);
+          return { ...col, cards };
+        });
+    });
+  };
+
+  const endDrag = () => {
+    setDragging(null);
+    setDragOver(null);
+  };
+
+  const handleDrop = (e, toColId, beforeCardId = null) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (dragging) moveCard(dragging.fromColumnId, toColId, dragging.cardId, beforeCardId);
+    endDrag();
+  };
+
+  // เพิ่มลิสต์ (คอลัมน์) ใหม่
+  const [isAddingList, setIsAddingList] = useState(false);
+  const [newListTitle, setNewListTitle] = useState('');
+  const boardScrollRef = useRef(null);
+
+  const closeAddList = () => {
+    setIsAddingList(false);
+    setNewListTitle('');
+  };
+
+  const handleAddList = () => {
+    const title = newListTitle.trim();
+    if (!title) return;
+    setColumns((prev) => [...prev, { id: `col-${Date.now()}`, title, cards: [] }]);
+    setNewListTitle('');
+    requestAnimationFrame(() => {
+      const el = boardScrollRef.current;
+      if (el) el.scrollTo({ left: el.scrollWidth, top: el.scrollHeight, behavior: 'smooth' });
+    });
+  };
+
+  const handleAddFile = () => {
+    const fileName = prompt('กรอกชื่อไฟล์งานที่ต้องการเพิ่ม:');
+    if (!fileName) return;
+    setFiles((prev) => [...prev, fileName]);
+  };
+
+  const handleDeleteFile = (index) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleCopyCode = () => {
+    navigator.clipboard.writeText('ASDF31');
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const boardTitle = assignment
+    ? assignment.title.replace('ชื่องาน : ', '')
+    : 'Software Testing';
+
+  const activeViewObj = VIEW_OPTIONS.find((v) => v.key === currentView) || VIEW_OPTIONS[0];
+  const ActiveViewIcon = activeViewObj.icon;
+
+  return (
+    <div className="w-full h-full min-h-0 bg-[#F8FBFF] font-sans select-none flex flex-col relative overflow-hidden">
+      {/* TOP BAR */}
+      <div className="h-16 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
+        {/* ฝั่งซ้าย: ปุ่มย้อนกลับ + ชื่อบอร์ด + Dropdown มุมมอง */}
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-10 h-10 rounded-xl hover:bg-slate-50 text-slate-700 hover:text-slate-900 flex items-center justify-center transition cursor-pointer shrink-0"
+            title="ย้อนกลับ"
+            aria-label="ย้อนกลับ"
+          >
+            <ArrowLeft className="w-6 h-6 stroke-[2.5]" />
+          </button>
+
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate m-0 leading-tight">
+              {boardTitle}
+            </h2>
+            {assignment?.subject && (
+              <p className="text-xs text-slate-500 truncate m-0">{assignment.subject}</p>
+            )}
+          </div>
+
+          <div className="h-6 w-px bg-slate-200 mx-1 hidden sm:block shrink-0" />
+
+          {/* ปุ่ม Dropdown มุมมอง */}
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsViewDropdownOpen(!isViewDropdownOpen)}
+              className="h-9 px-3.5 rounded-xl bg-blue-50 hover:bg-blue-100/80 text-blue-700 text-xs sm:text-sm font-semibold flex items-center gap-2 transition cursor-pointer"
+            >
+              <ActiveViewIcon className="w-4 h-4" />
+              <span className="hidden sm:inline">{currentView}</span>
+              <ChevronDown className="w-4 h-4 opacity-70" />
+            </button>
+
+            {isViewDropdownOpen && (
+              <div className="absolute left-0 mt-2 w-48 bg-white rounded-xl shadow-lg py-1.5 z-50 border border-slate-200/80 overflow-hidden">
+                {VIEW_OPTIONS.map(({ key, label, icon: Icon }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setCurrentView(key);
+                      setIsViewDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-3.5 py-2 text-sm flex items-center gap-2.5 transition cursor-pointer ${
+                      currentView === key
+                        ? 'font-semibold text-blue-600 bg-blue-50/80'
+                        : 'text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ฝั่งขวา: สมาชิก + Filter + แชร์ */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="hidden md:flex items-center -space-x-2 mr-1">
+            <div className="w-8 h-8 rounded-full bg-amber-300 border-2 border-white flex items-center justify-center text-xs font-bold text-slate-800 shadow-2xs">
+              N
+            </div>
+            <div className="w-8 h-8 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-xs font-bold text-white shadow-2xs">
+              C
+            </div>
+          </div>
+
+          {/* ปุ่ม Filter */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsFilterModalOpen(!isFilterModalOpen)}
+              className={`h-9 px-3.5 rounded-xl border text-xs sm:text-sm font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                isFilterModalOpen
+                  ? 'border-blue-500 bg-blue-50 text-blue-600'
+                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+              }`}
+            >
+              <Filter className="w-4 h-4" />
+              <span className="hidden sm:inline">ตัวกรอง</span>
+            </button>
+
+            {isFilterModalOpen && (
+              <FilterPanel onClose={() => setIsFilterModalOpen(false)} />
+            )}
+          </div>
+
+          {/* ปุ่มแชร์ */}
+          <button
+            type="button"
+            onClick={() => setIsShareModalOpen(true)}
+            className="h-9 w-9 sm:w-auto sm:px-4 bg-blue-600 hover:bg-blue-700 rounded-xl flex items-center justify-center gap-1.5 text-white text-xs sm:text-sm font-semibold cursor-pointer transition shadow-xs shadow-blue-600/20"
+            title="แชร์"
+            aria-label="แชร์"
+          >
+            <Share2 className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">แชร์</span>
+          </button>
+        </div>
+      </div>
+
+      {/* BODY */}
+      {currentView === 'ปฏิทิน' ? (
+        <CalendarView />
+      ) : currentView === 'แผนที่ความคิด' ? (
+        <MindMapView />
+      ) : (
+        <div className="flex-1 min-h-0 p-3 sm:p-4 flex flex-col md:flex-row gap-3 md:gap-4 overflow-hidden">
+          {/* เมนูกลุ่ม: บนมือถืออยู่ด้านบนกดแล้วเด้ง Popup | บนจอใหญ่เป็น Sidebar ฝั่งซ้าย */}
+          <BoardGroupSidebar
+            isOpen={isBoardSidebarOpen}
+            setIsOpen={setIsBoardSidebarOpen}
+            onOpenGroupInfo={() => setIsGroupModalOpen(true)}
+            onAttachFile={() => alert('แนบไฟล์งานสำเร็จ')}
+            onSubmitWork={() => alert('ส่งงานเรียบร้อยแล้ว!')}
+          />
+
+          {/* BOARD AREA: มือถือเลื่อนแนวตั้ง | จอใหญ่เลื่อนแนวนอน */}
+          <div
+            ref={boardScrollRef}
+            className="flex-1 min-w-0 min-h-0 rounded-2xl bg-slate-100/60 border border-slate-200/80 overflow-y-auto md:overflow-x-auto md:overflow-y-hidden"
+          >
+            <div className="w-full md:w-max md:min-w-full md:h-full p-3 sm:p-4">
+              <div className="flex flex-col md:flex-row gap-3 md:gap-4 items-stretch md:items-start md:h-full">
+                {columns.map((col) => {
+                  const isCollapsed = Boolean(collapsedCols[col.id]);
+                  return (
+                    <div
+                      key={col.id}
+                      onDragOver={(e) => {
+                        if (!dragging) return;
+                        e.preventDefault();
+                        setDragOver({ columnId: col.id, cardId: null });
+                      }}
+                      onDrop={(e) => handleDrop(e, col.id)}
+                      className={`w-full md:w-72 md:max-h-full bg-white/90 border border-slate-200/80 rounded-2xl p-3 shrink-0 flex flex-col shadow-2xs transition ${
+                        dragging && dragOver?.columnId === col.id
+                          ? 'ring-2 ring-blue-500 bg-blue-50/30'
+                          : ''
+                      }`}
+                    >
+                      {/* หัวคอลัมน์: ฝั่งซ้าย (ชื่อ + เลข) | ฝั่งขวา (ปุ่มพับ/กาง) */}
+                      <div
+                        onClick={() => toggleColumn(col.id)}
+                        className={`flex items-center justify-between px-1 shrink-0 cursor-pointer ${
+                          isCollapsed ? 'mb-0' : 'mb-3'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <h4 className="text-slate-900 text-sm font-bold m-0 truncate">
+                            {col.title}
+                          </h4>
+                          <span className="min-w-6 h-6 px-1.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold flex items-center justify-center shrink-0">
+                            {col.cards.length}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleColumn(col.id);
+                          }}
+                          className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
+                          aria-label={isCollapsed ? 'ขยายลิสต์' : 'พับลิสต์'}
+                        >
+                          {isCollapsed ? (
+                            <ChevronUp className="w-4 h-4" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+
+                      {/* รายการการ์ดและปุ่มเพิ่มการ์ด (ซ่อนเมื่อพับ) */}
+                      {!isCollapsed && (
+                        <>
+                          <div className="space-y-2 mb-2.5 flex-1 min-h-0 md:overflow-y-auto pr-0.5 [scrollbar-width:thin]">
+                            {col.cards.map((card) => (
+                              <div
+                                key={card.id}
+                                draggable
+                                onDragStart={(e) => {
+                                  e.dataTransfer.effectAllowed = 'move';
+                                  e.dataTransfer.setData('text/plain', card.id);
+                                  setDragging({ cardId: card.id, fromColumnId: col.id });
+                                }}
+                                onDragEnd={endDrag}
+                                onDragOver={(e) => {
+                                  if (!dragging) return;
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setDragOver({ columnId: col.id, cardId: card.id });
+                                }}
+                                onDrop={(e) => handleDrop(e, col.id, card.id)}
+                                onClick={() => setOpenCard({ columnId: col.id, cardId: card.id })}
+                                className={`bg-white border border-slate-200/90 hover:border-blue-300 hover:shadow-sm rounded-xl p-3 text-sm text-slate-800 cursor-grab active:cursor-grabbing transition ${
+                                  dragging?.cardId === card.id ? 'opacity-40' : ''
+                                } ${
+                                  dragging &&
+                                  dragOver?.cardId === card.id &&
+                                  dragging.cardId !== card.id
+                                    ? 'border-t-2 border-t-blue-500'
+                                    : ''
+                                }`}
+                              >
+                                <div className="font-medium break-words leading-snug">
+                                  {card.title}
+                                </div>
+
+                                {(card.priority ||
+                                  card.dueDate ||
+                                  card.assignees?.length > 0 ||
+                                  card.subtasks?.length > 0) && (
+                                  <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                                    {card.priority && (
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                          card.priority === 'urgent'
+                                            ? 'bg-rose-50 text-rose-600 border border-rose-200/70'
+                                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                                        }`}
+                                      >
+                                        {PRIORITIES[card.priority]}
+                                      </span>
+                                    )}
+                                    {card.dueDate && (
+                                      <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 text-[11px] font-medium">
+                                        {formatDueDate(card.dueDate)}
+                                      </span>
+                                    )}
+                                    {card.subtasks?.length > 0 && (
+                                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">
+                                        งานย่อย {card.subtasks.filter((s) => s.done).length}/
+                                        {card.subtasks.length}
+                                      </span>
+                                    )}
+                                    {card.assignees?.map((id) => {
+                                      const m = MEMBERS.find((x) => x.id === id);
+                                      return m ? (
+                                        <span
+                                          key={id}
+                                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-slate-900 ${m.bg}`}
+                                        >
+                                          {m.initial}
+                                        </span>
+                                      ) : null;
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setAddCardColumnId(col.id)}
+                            className="w-full h-9 shrink-0 rounded-xl flex items-center justify-center gap-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50/70 text-xs font-medium cursor-pointer transition"
+                          >
+                            <Plus className="w-4 h-4" />
+                            <span>เพิ่มการ์ด</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* เพิ่มลิสต์ใหม่ */}
+                {isAddingList ? (
+                  <div className="w-full md:w-72 bg-white border border-slate-200/80 rounded-2xl p-3 shrink-0 flex flex-col gap-2.5 shadow-xs">
+                    <input
+                      autoFocus
+                      value={newListTitle}
+                      onChange={(e) => setNewListTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleAddList();
+                        if (e.key === 'Escape') closeAddList();
+                      }}
+                      placeholder="กรอกชื่อลิสต์..."
+                      className="w-full h-10 px-3 rounded-xl border border-blue-500 bg-white text-sm text-slate-900 outline-none focus:ring-4 focus:ring-blue-500/10 select-text"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleAddList}
+                        disabled={!newListTitle.trim()}
+                        className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer transition"
+                      >
+                        เพิ่มลิสต์
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeAddList}
+                        className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer transition"
+                        title="ยกเลิก"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsAddingList(true)}
+                    className="w-full md:w-64 h-12 bg-white/80 hover:bg-white border border-dashed border-slate-300 hover:border-blue-400 rounded-2xl shrink-0 text-slate-600 hover:text-blue-600 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>เพิ่มลิสต์รายการ</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {addCardColumnId && (
+        <AddCard
+          columnTitle={columns.find((c) => c.id === addCardColumnId)?.title}
+          onCancel={() => setAddCardColumnId(null)}
+          onSubmit={handleSubmitCard}
+        />
+      )}
+
+      {openCardData && (
+        <CardDetail
+          columnTitle={openColumn.title}
+          card={openCardData}
+          onCancel={() => setOpenCard(null)}
+          onSave={handleSaveCard}
+        />
+      )}
+
+      {/* GROUP INFO MODAL */}
+      {isGroupModalOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => setIsGroupModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 pt-5 pb-4 flex items-start justify-between border-b border-slate-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900 m-0">ข้อมูลกลุ่ม</h3>
+                    <p className="text-sm text-slate-500 mt-0.5 m-0">{boardTitle}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsGroupModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-5">
+                <div>
+                  <span className="text-xs font-semibold text-slate-700 block mb-2">
+                    สมาชิกในกลุ่ม
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <div className="w-9 h-9 rounded-full bg-amber-300 flex items-center justify-center text-xs font-bold text-slate-900">
+                      N
+                    </div>
+                    <div className="w-9 h-9 rounded-full bg-emerald-500 flex items-center justify-center text-xs font-bold text-white">
+                      C
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => alert('เพิ่มสมาชิก')}
+                      className="w-9 h-9 rounded-full bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 border border-dashed border-slate-300 flex items-center justify-center transition cursor-pointer"
+                      title="เพิ่มสมาชิก"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => alert('ตั้งค่าวันกำหนดส่ง')}
+                    className="h-9 px-4 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer"
+                  >
+                    <Calendar className="w-4 h-4" />
+                    <span>ตั้งค่าวันกำหนดส่ง</span>
+                  </button>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-semibold text-slate-700 m-0">
+                      ไฟล์งานทั้งหมด ({files.length})
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={handleAddFile}
+                      className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>เพิ่มไฟล์</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                    {files.map((file, idx) => (
+                      <div
+                        key={idx}
+                        className="bg-slate-50 border border-slate-200/80 rounded-xl py-2.5 px-3.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                            <FileText className="w-4 h-4" />
+                          </div>
+                          <span className="text-sm font-medium text-slate-700 truncate">
+                            {file}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteFile(idx)}
+                          className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-1.5 rounded-lg transition cursor-pointer shrink-0"
+                          aria-label="ลบไฟล์"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-6 py-4 bg-slate-50/70 border-t border-slate-100 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setIsGroupModalOpen(false)}
+                  className="h-10 px-5 bg-blue-600 hover:bg-blue-700 rounded-xl text-white text-sm font-semibold cursor-pointer transition shadow-xs shadow-blue-600/20"
+                >
+                  เสร็จสิ้น
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* SHARE MODAL */}
+      {isShareModalOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => setIsShareModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 pt-5 pb-4 flex items-start justify-between border-b border-slate-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <Share2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900 m-0">เชิญสมาชิกเข้ากลุ่ม</h3>
+                    <p className="text-sm text-slate-500 mt-0.5 m-0">
+                      แชร์รหัสกลุ่มให้เพื่อนร่วมทีมเข้าร่วมบอร์ดนี้
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsShareModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-5">
+                <div>
+                  <span className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    รหัสกลุ่ม
+                  </span>
+                  <div className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-4 flex items-center justify-between">
+                    <span className="text-slate-900 font-bold text-base tracking-wider">
+                      ASDF31
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyCode}
+                      className="text-blue-600 hover:text-blue-700 flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition"
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="w-4 h-4 text-emerald-600" />
+                          <span className="text-emerald-600">คัดลอกแล้ว</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" />
+                          <span>คัดลอกรหัส</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-slate-400 text-xs mt-1.5 m-0">
+                    ใครก็ตามที่มีรหัสนี้สามารถเข้าร่วมเป็นสมาชิกในกลุ่มได้
+                  </p>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2.5">
+                    <span>สมาชิกกลุ่ม (2)</span>
+                    <span>สิทธิ์การใช้งาน</span>
+                  </div>
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-full bg-amber-300 flex items-center justify-center text-xs font-bold text-slate-900">
+                          N
+                        </div>
+                        <span className="text-sm font-medium text-slate-800">Natchaya Yada</span>
+                      </div>
+                      <select className="bg-slate-50 border border-slate-200 text-slate-700 text-xs px-2.5 py-1.5 rounded-lg outline-none focus:border-blue-500 cursor-pointer">
+                        <option>สมาชิก</option>
+                        <option>แอดมิน</option>
+                      </select>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-xs font-bold text-white">
+                          C
+                        </div>
+                        <span className="text-sm font-medium text-slate-800">
+                          Chayaporn Somsiri
+                        </span>
+                      </div>
+                      <select className="bg-slate-50 border border-slate-200 text-slate-700 text-xs px-2.5 py-1.5 rounded-lg outline-none focus:border-blue-500 cursor-pointer">
+                        <option>สมาชิก</option>
+                        <option>แอดมิน</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-6 py-4 bg-slate-50/70 border-t border-slate-100 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setIsShareModalOpen(false)}
+                  className="h-10 px-5 bg-blue-600 hover:bg-blue-700 rounded-xl text-white text-sm font-semibold cursor-pointer transition shadow-xs shadow-blue-600/20"
+                >
+                  เสร็จสิ้น
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}
