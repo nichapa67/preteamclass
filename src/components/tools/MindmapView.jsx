@@ -14,8 +14,8 @@ import {
 } from 'lucide-react';
 
 const TOOLS = [
-  { id: 'select', icon: MousePointer2, title: 'เลือก / ย้าย', hint: 'คลิกเพื่อเลือก ลากเพื่อย้าย หรือดับเบิลคลิกเพื่อแก้ไขข้อความ' },
-  { id: 'shape', icon: Shapes, title: 'เพิ่มกล่องความคิด', hint: 'เลือกรูปทรงและสี จากนั้นคลิกบนพื้นที่ว่างเพื่อวาง' },
+  { id: 'select', icon: MousePointer2, title: 'เลือก / ย้าย', hint: 'คลิกเพื่อเลือก ลากเพื่อย้าย ดึงมุมเพื่อย่อ-ขยาย หรือดับเบิลคลิกเพื่อแก้ไขข้อความ' },
+  { id: 'shape', icon: Shapes, title: 'เพิ่มรูปทรง', hint: 'เลือกรูปทรงและสี จากนั้นคลิกบนพื้นที่ว่างเพื่อวาง' },
   { id: 'text', icon: Type, title: 'เพิ่มข้อความ', hint: 'คลิกบนพื้นที่ว่างเพื่อพิมพ์ข้อความ' },
   { id: 'draw', icon: PenTool, title: 'วาดเส้นอิสระ', hint: 'กดค้างแล้วลากเพื่อวาดเส้นหรือโยงความสัมพันธ์' },
   { id: 'comment', icon: MessageCircleMore, title: 'เพิ่มความคิดเห็น', hint: 'คลิกบนพื้นที่ว่างเพื่อแปะโน้ตความคิดเห็น' },
@@ -41,16 +41,41 @@ const PLACEHOLDER = {
   comment: 'พิมพ์ความคิดเห็น...',
 };
 
+const DEFAULT_SHAPE_SIZE = {
+  rect: { width: 136, height: 52 },
+  circle: { width: 112, height: 112 },
+  triangle: { width: 144, height: 126 },
+};
+
+const SHAPE_HANDLES = [
+  { id: 'nw', className: '-top-1.5 -left-1.5 cursor-nwse-resize' },
+  { id: 'n', className: '-top-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize' },
+  { id: 'ne', className: '-top-1.5 -right-1.5 cursor-nesw-resize' },
+  { id: 'e', className: 'top-1/2 -translate-y-1/2 -right-1.5 cursor-ew-resize' },
+  { id: 'se', className: '-bottom-1.5 -right-1.5 cursor-nwse-resize' },
+  { id: 's', className: '-bottom-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize' },
+  { id: 'sw', className: '-bottom-1.5 -left-1.5 cursor-nesw-resize' },
+  { id: 'w', className: 'top-1/2 -translate-y-1/2 -left-1.5 cursor-ew-resize' },
+];
+
+const TEXT_HANDLES = [
+  { id: 'nw', className: '-top-1.5 -left-1.5 cursor-nwse-resize' },
+  { id: 'ne', className: '-top-1.5 -right-1.5 cursor-nesw-resize' },
+  { id: 'se', className: '-bottom-1.5 -right-1.5 cursor-nwse-resize' },
+  { id: 'sw', className: '-bottom-1.5 -left-1.5 cursor-nesw-resize' },
+];
+
 const INITIAL_NODES = [
-  { id: 'n1', type: 'shape', shapeType: 'rect', x: 260, y: 140, text: 'ทดสอบ', color: 'blue' },
-  { id: 'n2', type: 'shape', shapeType: 'circle', x: 520, y: 70, text: 'Test', color: 'emerald' },
-  { id: 'n3', type: 'shape', shapeType: 'triangle', x: 510, y: 210, text: 'ลอง', color: 'indigo' },
+  { id: 'n1', type: 'shape', shapeType: 'rect', x: 260, y: 140, width: 136, height: 52, text: 'ทดสอบ', color: 'blue' },
+  { id: 'n2', type: 'shape', shapeType: 'circle', x: 520, y: 70, width: 112, height: 112, text: 'Test', color: 'emerald' },
+  { id: 'n3', type: 'shape', shapeType: 'triangle', x: 510, y: 210, width: 144, height: 126, text: 'ลอง', color: 'indigo' },
   { id: 'n4', type: 'comment', x: 260, y: 250, text: 'อย่าลืมแก้อันเก่าด้วยนะ', color: 'amber' },
 ];
 
 export default function MindMapView() {
   const canvasRef = useRef(null);
   const dragRef = useRef(null);
+  const resizeRef = useRef(null);
   const drawingRef = useRef(null);
   const nextIdRef = useRef(100);
 
@@ -142,6 +167,9 @@ export default function MindMapView() {
           ? 'ความคิดเห็นใหม่'
           : 'ข้อความใหม่';
 
+      const shapeDims =
+        activeTool === 'shape' ? DEFAULT_SHAPE_SIZE[activeShape] || DEFAULT_SHAPE_SIZE.rect : {};
+
       setNodes((prev) => [
         ...prev,
         {
@@ -150,6 +178,8 @@ export default function MindMapView() {
           shapeType: activeTool === 'shape' ? activeShape : undefined,
           x,
           y,
+          ...shapeDims,
+          ...(activeTool === 'text' ? { fontSize: 16 } : {}),
           text: defaultText,
           color: activeColor,
         },
@@ -173,8 +203,100 @@ export default function MindMapView() {
       return;
     }
 
+    // ย่อ-ขยายขนาด shape และ text
+    if (resizeRef.current) {
+      const { id, type, shapeType, handle, startX, startY, origX, origY, origW, origH, origFontSize } =
+        resizeRef.current;
+      const dx = x - startX;
+      const dy = y - startY;
+
+      if (type === 'shape') {
+        const minW = 56;
+        const minH = shapeType === 'rect' ? 40 : 56;
+
+        let newX = origX;
+        let newY = origY;
+        let newW = origW;
+        let newH = origH;
+
+        if (handle.includes('e')) {
+          newW = Math.max(minW, origW + dx);
+        }
+        if (handle.includes('s')) {
+          newH = Math.max(minH, origH + dy);
+        }
+        if (handle.includes('w')) {
+          const clampedW = Math.max(minW, origW - dx);
+          newX = origX + (origW - clampedW);
+          newW = clampedW;
+        }
+        if (handle.includes('n')) {
+          const clampedH = Math.max(minH, origH - dy);
+          newY = origY + (origH - clampedH);
+          newH = clampedH;
+        }
+
+        // ถ้าลากมุมของวงกลม ให้คงสัดส่วนวงกลม (ถ้าลากขอบด้านข้าง/บน/ล่าง ยืดเป็นวงรีได้)
+        const isCorner = handle.length === 2;
+        if (shapeType === 'circle' && isCorner) {
+          const size = Math.max(newW, newH);
+          if (handle.includes('w')) newX = origX + (origW - size);
+          if (handle.includes('n')) newY = origY + (origH - size);
+          newW = size;
+          newH = size;
+        }
+
+        setNodes((prev) =>
+          prev.map((n) =>
+            n.id === id
+              ? {
+                  ...n,
+                  x: Math.round(newX),
+                  y: Math.round(newY),
+                  width: Math.round(newW),
+                  height: Math.round(newH),
+                }
+              : n
+          )
+        );
+        return;
+      }
+
+      if (type === 'text') {
+        const sdx = handle.includes('w') ? -dx : dx;
+        const sdy = handle.includes('n') ? -dy : dy;
+        const scaleW = (origW + sdx) / Math.max(origW, 1);
+        const scaleH = (origH + sdy) / Math.max(origH, 1);
+        const rawScale = Math.abs(sdx) > Math.abs(sdy) ? scaleW : scaleH;
+
+        const newFontSize = Math.round(Math.min(120, Math.max(12, origFontSize * rawScale)));
+        const actualScale = newFontSize / origFontSize;
+
+        const newX = handle.includes('w') ? origX + origW * (1 - actualScale) : origX;
+        const newY = handle.includes('n') ? origY + origH * (1 - actualScale) : origY;
+
+        setNodes((prev) =>
+          prev.map((n) =>
+            n.id === id
+              ? {
+                  ...n,
+                  x: Math.round(newX),
+                  y: Math.round(newY),
+                  fontSize: newFontSize,
+                }
+              : n
+          )
+        );
+        return;
+      }
+    }
+
     if (dragRef.current) {
-      const { id, offsetX, offsetY } = dragRef.current;
+      const { id, offsetX, offsetY, moved } = dragRef.current;
+      if (!moved) {
+        pushHistory();
+        dragRef.current.moved = true;
+      }
       setNodes((prev) =>
         prev.map((n) => (n.id === id ? { ...n, x: x - offsetX, y: y - offsetY } : n))
       );
@@ -184,15 +306,49 @@ export default function MindMapView() {
   const handleCanvasPointerUp = () => {
     drawingRef.current = null;
     dragRef.current = null;
+    resizeRef.current = null;
   };
 
   // Node events
   const handleNodePointerDown = (e, node) => {
+    if (e.target.closest('[data-resize-handle]')) return;
     if (activeTool !== 'select' || editingId === node.id) return;
     e.stopPropagation();
     setSelectedId(node.id);
     const { x, y } = getPoint(e);
-    dragRef.current = { id: node.id, offsetX: x - node.x, offsetY: y - node.y };
+    dragRef.current = { id: node.id, offsetX: x - node.x, offsetY: y - node.y, moved: false };
+    canvasRef.current.setPointerCapture(e.pointerId);
+  };
+
+  // เริ่มย่อ-ขยายเมื่อกดที่จุดดึง
+  const handleResizePointerDown = (e, node, handle) => {
+    e.stopPropagation();
+    e.preventDefault();
+    pushHistory();
+
+    const { x, y } = getPoint(e);
+    const nodeEl = e.currentTarget.closest('[data-node]');
+    const rect = nodeEl?.getBoundingClientRect();
+
+    const fallbackSize =
+      node.type === 'shape'
+        ? DEFAULT_SHAPE_SIZE[node.shapeType] || DEFAULT_SHAPE_SIZE.rect
+        : { width: rect?.width || 100, height: rect?.height || 28 };
+
+    resizeRef.current = {
+      id: node.id,
+      type: node.type,
+      shapeType: node.shapeType,
+      handle,
+      startX: x,
+      startY: y,
+      origX: node.x,
+      origY: node.y,
+      origW: node.type === 'shape' ? node.width || fallbackSize.width : rect?.width || 100,
+      origH: node.type === 'shape' ? node.height || fallbackSize.height : rect?.height || 28,
+      origFontSize: node.fontSize || 16,
+    };
+
     canvasRef.current.setPointerCapture(e.pointerId);
   };
 
@@ -216,17 +372,50 @@ export default function MindMapView() {
     if (node.type === 'shape') {
       const colorObj = COLORS.find((c) => c.id === node.color) || COLORS[0];
       if (node.shapeType === 'circle') {
-        return `${colorObj.shape} border-2 rounded-full w-28 h-28 p-3 flex items-center justify-center text-center font-semibold shadow-xs`;
+        return `${colorObj.shape} border-2 rounded-full p-3 flex items-center justify-center text-center font-semibold shadow-xs`;
       }
       if (node.shapeType === 'triangle') {
-        return `${colorObj.text} w-[144px] h-[126px] flex items-end justify-center pb-5 px-5 text-center font-semibold`;
+        return `${colorObj.text} flex items-end justify-center text-center font-semibold`;
       }
-      return `${colorObj.shape} border-2 rounded-2xl px-4 py-2.5 min-w-[110px] text-center font-semibold shadow-xs`;
+      return `${colorObj.shape} border-2 rounded-2xl px-4 py-2 flex items-center justify-center text-center font-semibold shadow-xs`;
     }
     if (node.type === 'comment') {
       return 'bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl rounded-bl-sm px-3.5 py-2.5 min-w-[140px] max-w-[240px] shadow-sm';
     }
     return 'px-2 py-1 text-slate-800 font-medium';
+  };
+
+  const getNodeStyle = (node) => {
+    const base = { left: node.x, top: node.y };
+
+    if (node.type === 'shape') {
+      const fallback = DEFAULT_SHAPE_SIZE[node.shapeType] || DEFAULT_SHAPE_SIZE.rect;
+      const w = node.width || fallback.width;
+      const h = node.height || fallback.height;
+
+      if (node.shapeType === 'triangle') {
+        return {
+          ...base,
+          width: w,
+          height: h,
+          paddingBottom: Math.max(8, Math.round(h * 0.16)),
+          paddingLeft: Math.max(8, Math.round(w * 0.14)),
+          paddingRight: Math.max(8, Math.round(w * 0.14)),
+        };
+      }
+
+      return { ...base, width: w, height: h };
+    }
+
+    if (node.type === 'text') {
+      return {
+        ...base,
+        fontSize: `${node.fontSize || 16}px`,
+        lineHeight: 1.3,
+      };
+    }
+
+    return base;
   };
 
   const cursorClass =
@@ -284,7 +473,9 @@ export default function MindMapView() {
           const isEditing = editingId === node.id;
           const isSelected = selectedId === node.id;
           const isTriangle = node.type === 'shape' && node.shapeType === 'triangle';
+          const isResizable = node.type === 'shape' || node.type === 'text';
           const colorObj = COLORS.find((c) => c.id === node.color) || COLORS[0];
+          const handles = node.type === 'shape' ? SHAPE_HANDLES : TEXT_HANDLES;
 
           return (
             <div
@@ -295,32 +486,48 @@ export default function MindMapView() {
                 setEditingId(node.id);
                 setSelectedId(node.id);
               }}
-              style={{ left: node.x, top: node.y }}
-              className={`absolute text-sm select-none transition-shadow ${
-                activeTool === 'select' ? 'cursor-move' : ''
-              } ${getNodeClasses(node)} ${
-                isSelected && !isTriangle
+              style={getNodeStyle(node)}
+              className={`absolute select-none transition-shadow ${
+                node.type === 'text' ? '' : 'text-sm'
+              } ${activeTool === 'select' ? 'cursor-move' : ''} ${getNodeClasses(node)} ${
+                isSelected && !isResizable
                   ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-[#F4F8FF]'
                   : ''
               }`}
             >
-              {/* พื้นหลัง SVG สำหรับรูปสามเหลี่ยม */}
+              {/* กรอบเส้นประ + จุดดึงย่อ-ขยายสำหรับ Shape และ Text */}
+              {isSelected && !isEditing && isResizable && (
+                <div className="absolute -inset-1 border-[1.5px] border-dashed border-blue-500 rounded-lg pointer-events-none z-20">
+                  {handles.map((h) => (
+                    <span
+                      key={h.id}
+                      data-resize-handle
+                      onPointerDown={(e) => handleResizePointerDown(e, node, h.id)}
+                      className={`pointer-events-auto absolute w-3 h-3 rounded-full bg-white border-2 border-blue-600 shadow-xs hover:scale-125 transition-transform touch-none ${h.className}`}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* พื้นหลัง SVG สำหรับรูปสามเหลี่ยม (ปรับสัดส่วนตามขนาดได้) */}
               {isTriangle && (
                 <svg
                   className="absolute inset-0 w-full h-full pointer-events-none overflow-visible"
                   viewBox="0 0 144 126"
+                  preserveAspectRatio="none"
                 >
                   <polygon
                     points="72,6 138,120 6,120"
                     fill={colorObj.fill}
                     stroke={isSelected ? '#2563EB' : colorObj.stroke}
-                    strokeWidth={isSelected ? '3' : '2.2'}
+                    strokeWidth={isSelected ? '2.5' : '2.2'}
                     strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
                   />
                 </svg>
               )}
 
-              {/* ปุ่มลบมุมขวาบนเมื่อเลือกกล่อง */}
+              {/* ปุ่มลบด้านบนกึ่งกลางเมื่อเลือกกล่อง (ไม่ทับจุดดึงมุม) */}
               {isSelected && !isEditing && (
                 <button
                   type="button"
@@ -331,7 +538,7 @@ export default function MindMapView() {
                   }}
                   title="ลบ"
                   aria-label="ลบ"
-                  className="absolute -top-3 -right-3 z-10 w-6 h-6 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 shadow-xs flex items-center justify-center cursor-pointer transition"
+                  className="absolute -top-9 left-1/2 -translate-x-1/2 z-30 w-6 h-6 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-200 shadow-xs flex items-center justify-center cursor-pointer transition"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -358,12 +565,26 @@ export default function MindMapView() {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
                     }}
-                    className={`bg-transparent outline-none text-sm text-inherit select-text ${
-                      node.type === 'shape' ? 'w-full text-center' : 'w-36'
+                    style={
+                      node.type === 'text'
+                        ? {
+                            fontSize: `${node.fontSize || 16}px`,
+                            width: `${Math.max((node.text || '').length + 2, 8)}ch`,
+                          }
+                        : undefined
+                    }
+                    className={`bg-transparent outline-none text-inherit select-text ${
+                      node.type === 'shape'
+                        ? 'w-full text-center text-sm'
+                        : node.type === 'comment'
+                        ? 'w-36 text-sm'
+                        : 'min-w-[80px]'
                     }`}
                   />
                 ) : (
-                  <span className="break-words leading-snug">{node.text}</span>
+                  <span className="break-words leading-snug whitespace-pre-wrap">
+                    {node.text}
+                  </span>
                 )}
               </div>
             </div>

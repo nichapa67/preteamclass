@@ -1,6 +1,6 @@
 export const MEMBERS = [
-  { id: 'natchaya', name: 'Natchaya Yada', initial: 'N', bg: 'bg-[#FFD765]' },
-  { id: 'chayaporn', name: 'Chayaporn Somsiri', initial: 'C', bg: 'bg-[#6BF56B]' },
+  { id: 'nanthicha', name: 'Nanthicha Yada', initial: 'N', bg: 'bg-[#FFD765]' },
+  { id: 'nichapa', name: 'Nichapa Somsiri', initial: 'C', bg: 'bg-[#6BF56B]' },
 ];
 
 export const PRIORITIES = {

@@ -266,7 +266,7 @@ export default function LoginPage() {
 
   const resendLabel = (base) => (cooldown > 0 ? `${base} (รอ ${cooldown} วินาที)` : base);
 
-  // ---------- หน้าแจ้งผล ----------
+  // หน้าแจ้งผล 
   if (mode === 'check-email') {
     return (
       <AuthLayout>
@@ -335,7 +335,7 @@ export default function LoginPage() {
     );
   }
 
-  // ---------- ฟอร์ม ----------
+  // ฟอร์ม 
   const titles = {
     login: ['เข้าสู่ระบบ', 'ยินดีต้อนรับเข้าสู่ TEAMCLASS ด้วยบัญชีของคุณ'],
     register: ['สร้างบัญชี', 'ใช้อีเมลที่ใช้งานจริง เราจะส่งลิงก์ยืนยันให้'],
@@ -350,7 +350,7 @@ export default function LoginPage() {
       <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
       <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
 
-      {/* ปุ่ม Google + เส้นคั่น (แสดงเฉพาะหน้าเข้าสู่ระบบและสมัครสมาชิก) */}
+      {/* ปุ่ม Google + เส้นคั่น */}
       {mode !== 'forgot' && (
         <div className="mt-6">
           <button

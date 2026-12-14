@@ -17,7 +17,7 @@ export default function CreateAssignmentView({ onCancel }) {
   return (
     <div className="w-full min-h-screen bg-white flex flex-col">
       
-      {/* แถบเครื่องมือด้านบน (Header) */}
+      {/* แถบ Header */}
       <div className="h-[64px] border-b border-gray-200 flex items-center justify-between px-8 shrink-0 bg-white sticky top-0 z-10">
         <div className="flex items-baseline gap-4">
           <h1 className="text-[22px] font-bold text-[#1E2D4A]">สร้างงาน</h1>
@@ -43,13 +43,13 @@ export default function CreateAssignmentView({ onCancel }) {
         </div>
       </div>
 
-      {/* พื้นที่เนื้อหา (Workspace) */}
+      {/* เนื้อหา */}
       <div className="flex-1 p-6 md:p-8 bg-white max-w-[1100px] w-full mx-auto flex flex-col md:flex-row gap-6 items-start">
         
-        {/* คอลัมน์ซ้าย (ฟอร์มกรอกข้อมูล) */}
+        {/* คอลัมน์ซ้ายฟอร์มกรอกข้อมูล */}
         <div className="flex-1 flex flex-col gap-6 w-full">
           
-          {/* กล่อง 1: ชื่อและคำอธิบาย */}
+          {/* ชื่อและคำอธิบาย */}
           <div className="border-[1.5px] border-[#BEE0FD] rounded-xl p-6 bg-white shadow-sm">
             <p className="text-[14px] font-bold text-red-500 mb-2">*จำเป็น</p>
             
@@ -78,14 +78,14 @@ export default function CreateAssignmentView({ onCancel }) {
             </div>
           </div>
 
-          {/* กล่อง 2: แนบไฟล์ */}
+          {/* แนบไฟล์ */}
           <button className="border-[1.5px] border-[#BEE0FD] rounded-xl p-5 bg-white shadow-sm flex items-center gap-3 hover:bg-blue-50/50 transition cursor-pointer text-[#1E2D4A]">
             <span className="text-[18px] font-bold">แนบไฟล์</span>
             <Upload className="w-6 h-6" strokeWidth={2.5} />
           </button>
         </div>
 
-        {/* คอลัมน์ขวา (แถบตั้งค่า) */}
+        {/* คอลัมน์ขวาแถบตั้งค่า */}
         <div className="w-full md:w-[320px] shrink-0 border-[1.5px] border-[#BEE0FD] rounded-xl p-6 bg-white shadow-sm flex flex-col gap-5">
           
           {/* สำหรับชั้นเรียน */}

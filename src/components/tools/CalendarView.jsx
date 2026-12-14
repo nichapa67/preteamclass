@@ -12,7 +12,7 @@ import {
 const WEEKDAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์'];
 const WEEKDAYS_SHORT = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
 
-// สร้างตัวอย่างงานในเดือนปัจจุบัน (เปิดมาเห็นทันที) + งานวันที่ 23/07/2569
+// สร้างตัวอย่างงานในเดือนปัจจุบัน
 function buildDefaultTasks(baseDate) {
   const shiftKey = (days) => {
     const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + days);

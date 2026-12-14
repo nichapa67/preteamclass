@@ -2,21 +2,21 @@ import { useState } from 'react';
 import { ChevronDown, MoreVertical, Users } from 'lucide-react';
 
 export default function GradesTab() {
-  // State สำหรับการจัดเรียง (เรียงตามชื่อ / เรียงตามนามสกุล)
+  // State เรียงตามชื่อ / เรียงตามนามสกุล)
   const [sortOption, setSortOption] = useState('เรียงตามชื่อ');
   const [isSortOpen, setIsSortOpen] = useState(false);
 
-  // State สำหรับประเภทงาน (งานเดี่ยว / งานกลุ่ม)
+  // State ประเภทงาน งานเดี่ยว / งานกลุ่ม
   const [assignmentType, setAssignmentType] = useState('งานเดี่ยว');
   const [isTypeOpen, setIsTypeOpen] = useState(false);
 
-  // ข้อมูลงานทั้งหมด (มีทั้งเดี่ยวและกลุ่ม)
+  // ข้อมูลงานทั้งหมด งานเดี่ยว / งานกลุ่ม
   const allAssignments = [
     { id: 'a1', date: '25 ก.ค.', title: 'งาน', maxScore: 100, type: 'งานเดี่ยว' },
     { id: 'a2', date: '25 ก.ค.', title: 'โปรเจค', maxScore: 100, type: 'งานกลุ่ม' }
   ];
 
-  // กรองงานตามที่เลือก (งานเดี่ยว หรือ งานกลุ่ม)
+  // กรองงานตามที่เลือก งานเดี่ยว / งานกลุ่ม
   const filteredAssignments = allAssignments.filter(a => a.type === assignmentType);
 
   // ข้อมูลนักเรียน
@@ -70,7 +70,7 @@ export default function GradesTab() {
                   )}
                 </div>
 
-                {/* 2. ดรอปดาวน์: งานเดี่ยว / งานกลุ่ม (อยู่ข้างล่าง) */}
+                {/* 2. ดรอปดาวน์: งานเดี่ยว / งานกลุ่ม */}
                 <div className="relative w-full">
                   <button 
                     onClick={() => {
@@ -110,7 +110,7 @@ export default function GradesTab() {
               </div>
             </th>
 
-            {/* คอลัมน์แสดงงาน (เปลี่ยนตามประเภทงานเดี่ยว/กลุ่มที่เลือก) */}
+            {/* คอลัมน์แสดงงานเปลี่ยนตามประเภท */}
             {filteredAssignments.map(a => (
               <th 
                 key={a.id} 

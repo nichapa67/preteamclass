@@ -17,12 +17,14 @@ import {
   X,
   Trash2,
   Copy,
+  Link2,
   LayoutGrid,
   Calendar,
   GitBranch,
   Users,
   FileText,
   Check,
+  Upload,
 } from 'lucide-react';
 
 const VIEW_OPTIONS = [
@@ -30,6 +32,35 @@ const VIEW_OPTIONS = [
   { key: 'ปฏิทิน', label: 'ปฏิทิน', icon: Calendar },
   { key: 'แผนที่ความคิด', label: 'แผนที่ความคิด', icon: GitBranch },
 ];
+
+const AVATAR_COLORS = [
+  'bg-sky-400 text-white',
+  'bg-violet-500 text-white',
+  'bg-rose-400 text-white',
+  'bg-amber-300 text-slate-900',
+  'bg-emerald-500 text-white',
+];
+
+const GROUP_CODE = 'ASDF31';
+
+// แปลงวันที่รูปแบบ dd/mm/yyyy เป็น yyyy-mm-dd สำหรับ <input type="date">
+function parseToISODate(dateStr) {
+  if (!dateStr) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const match = dateStr.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (!match) return '';
+  const [, d, m, y] = match;
+  let year = Number(y);
+  if (year < 100) year += 2000;
+  if (year > 2400) year -= 543; // กรณีเป็นปี พ.ศ.
+  return `${year}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+}
+
+function formatToDDMMYYYY(isoDate) {
+  if (!isoDate) return '';
+  const [year, month, day] = isoDate.split('-');
+  return `${day}/${month}/${year}`;
+}
 
 export default function TrelloBoardView({ assignment, onBack }) {
   const [isBoardSidebarOpen, setIsBoardSidebarOpen] = useState(
@@ -55,23 +86,116 @@ export default function TrelloBoardView({ assignment, onBack }) {
     setCollapsedCols((prev) => ({ ...prev, [colId]: !prev[colId] }));
   };
 
+  // ดึง id สมาชิกจาก MEMBERS เพื่อให้ซิงค์กับ boardConstants และแถบด้านซ้าย
+  const m0 = MEMBERS[0]?.id;
+  const m1 = MEMBERS[1]?.id || m0;
+  const m2 = MEMBERS[2]?.id || m1;
+
   const [columns, setColumns] = useState([
     {
       id: 'todo',
       title: 'สิ่งที่ต้องทำ',
-      cards: Array.from({ length: 7 }, (_, i) => ({ id: `t${i}`, title: 'Test' })),
+      cards: [
+        {
+          id: 't1',
+          title: 'ออกแบบ Test Case ระบบล็อกอิน',
+          priority: 'urgent',
+          dueDate: '2026-07-21',
+          assignees: m0 ? [m0] : [],
+        },
+        {
+          id: 't2',
+          title: 'เตรียมสไลด์นำเสนอ',
+          dueDate: '2026-07-23',
+          assignees: m2 ? [m2] : [],
+        },
+        {
+          id: 't3',
+          title: 'Test API การส่งงาน',
+          assignees: m1 ? [m1] : [],
+        },
+      ],
     },
-    { id: 'doing', title: 'กำลังทำ', cards: [{ id: 'd1', title: 'Test' }] },
-    { id: 'done', title: 'เสร็จ', cards: [{ id: 'f1', title: 'Test' }] },
+    {
+      id: 'doing',
+      title: 'กำลังทำ',
+      cards: [
+        {
+          id: 'd1',
+          title: 'สรุปรายงานบทที่ 8',
+          priority: 'normal',
+          dueDate: '2026-07-22',
+          assignees: m1 ? [m1] : [],
+        },
+      ],
+    },
+    {
+      id: 'done',
+      title: 'เสร็จ',
+      cards: [
+        {
+          id: 'f1',
+          title: 'ออกแบบ Database',
+          dueDate: '2026-07-18',
+          assignees: m0 ? [m0] : [],
+        },
+      ],
+    },
   ]);
+
+  // สมาชิกในกลุ่ม
+  const [groupMembers, setGroupMembers] = useState([
+    { id: 'gm1', name: 'Nanthicha Yada', initial: 'N', bg: 'bg-amber-300 text-slate-900', role: 'สมาชิก' },
+    { id: 'gm2', name: 'Nichapa Somsiri', initial: 'C', bg: 'bg-emerald-500 text-white', role: 'สมาชิก' },
+  ]);
+  const [isAddingMember, setIsAddingMember] = useState(false);
+  const [newMemberName, setNewMemberName] = useState('');
 
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isViewDropdownOpen, setIsViewDropdownOpen] = useState(false);
   const [currentView, setCurrentView] = useState('แผนผังงาน');
-  const [files, setFiles] = useState(['ไฟล์งานที่ 1.pdf']);
-  const [copied, setCopied] = useState(false);
+
+  const [filters, setFilters] = useState({
+    members: [],
+    priorities: [],
+    dueDate: '',
+  });
+
+  const activeFilterCount =
+    filters.members.length + filters.priorities.length + (filters.dueDate ? 1 : 0);
+
+  const matchesFilter = (card) => {
+    if (filters.members.length > 0) {
+      const hasMember = card.assignees?.some((id) => filters.members.includes(id));
+      if (!hasMember) return false;
+    }
+    if (filters.priorities.length > 0) {
+      if (!card.priority || !filters.priorities.includes(card.priority)) return false;
+    }
+    if (filters.dueDate) {
+      if (card.dueDate !== filters.dueDate) return false;
+    }
+    return true;
+  };
+
+  // วันกำหนดส่งของกลุ่ม
+  const [groupDueDate, setGroupDueDate] = useState(() =>
+    parseToISODate(assignment?.dueDate)
+  );
+
+  // ไฟล์งานทั้งหมด
+  const [files, setFiles] = useState(() =>
+    assignment?.files?.length ? assignment.files : ['ไฟล์งานที่ 1.pdf']
+  );
+  const groupFileInputRef = useRef(null);
+  const [copiedType, setCopiedType] = useState(null); // 'code' | 'link' | null
+
+  const inviteLink =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/join/${GROUP_CODE}`
+      : `https://teamclass.app/join/${GROUP_CODE}`;
 
   const [addCardColumnId, setAddCardColumnId] = useState(null);
   const handleSubmitCard = (card) => {
@@ -134,7 +258,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
     endDrag();
   };
 
-  // เพิ่มลิสต์ (คอลัมน์) ใหม่
+  // เพิ่มคอลัมน์ใหม่
   const [isAddingList, setIsAddingList] = useState(false);
   const [newListTitle, setNewListTitle] = useState('');
   const boardScrollRef = useRef(null);
@@ -155,20 +279,43 @@ export default function TrelloBoardView({ assignment, onBack }) {
     });
   };
 
-  const handleAddFile = () => {
-    const fileName = prompt('กรอกชื่อไฟล์งานที่ต้องการเพิ่ม:');
-    if (!fileName) return;
-    setFiles((prev) => [...prev, fileName]);
+  const handleGroupFileChange = (e) => {
+    const selected = Array.from(e.target.files || []).map((f) => f.name);
+    if (selected.length > 0) {
+      setFiles((prev) => [...prev, ...selected]);
+    }
+    e.target.value = '';
   };
 
   const handleDeleteFile = (index) => {
     setFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleCopyCode = () => {
-    navigator.clipboard.writeText('ASDF31');
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleAddMember = () => {
+    const name = newMemberName.trim();
+    if (!name) return;
+    const initial = name.charAt(0).toUpperCase();
+    const bg = AVATAR_COLORS[groupMembers.length % AVATAR_COLORS.length];
+    setGroupMembers((prev) => [
+      ...prev,
+      { id: `gm-${Date.now()}`, name, initial, bg, role: 'สมาชิก' },
+    ]);
+    setNewMemberName('');
+    setIsAddingMember(false);
+  };
+
+  const handleRoleChange = (memberId, nextRole) => {
+    setGroupMembers((prev) =>
+      prev.map((m) => (m.id === memberId ? { ...m, role: nextRole } : m))
+    );
+  };
+
+  const handleCopy = (text, type) => {
+    navigator.clipboard.writeText(text);
+    setCopiedType(type);
+    setTimeout(() => {
+      setCopiedType((prev) => (prev === type ? null : prev));
+    }, 2000);
   };
 
   const boardTitle = assignment
@@ -245,12 +392,20 @@ export default function TrelloBoardView({ assignment, onBack }) {
         {/* ฝั่งขวา: สมาชิก + Filter + แชร์ */}
         <div className="flex items-center gap-2.5 shrink-0">
           <div className="hidden md:flex items-center -space-x-2 mr-1">
-            <div className="w-8 h-8 rounded-full bg-amber-300 border-2 border-white flex items-center justify-center text-xs font-bold text-slate-800 shadow-2xs">
-              N
-            </div>
-            <div className="w-8 h-8 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-xs font-bold text-white shadow-2xs">
-              C
-            </div>
+            {groupMembers.slice(0, 4).map((m) => (
+              <div
+                key={m.id}
+                title={m.name}
+                className={`w-8 h-8 rounded-full border-2 border-white flex items-center justify-center text-xs font-bold shadow-2xs ${m.bg}`}
+              >
+                {m.initial}
+              </div>
+            ))}
+            {groupMembers.length > 4 && (
+              <div className="w-8 h-8 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-[11px] font-bold text-slate-600 shadow-2xs">
+                +{groupMembers.length - 4}
+              </div>
+            )}
           </div>
 
           {/* ปุ่ม Filter */}
@@ -259,17 +414,26 @@ export default function TrelloBoardView({ assignment, onBack }) {
               type="button"
               onClick={() => setIsFilterModalOpen(!isFilterModalOpen)}
               className={`h-9 px-3.5 rounded-xl border text-xs sm:text-sm font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                isFilterModalOpen
+                isFilterModalOpen || activeFilterCount > 0
                   ? 'border-blue-500 bg-blue-50 text-blue-600'
                   : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
               }`}
             >
               <Filter className="w-4 h-4" />
               <span className="hidden sm:inline">ตัวกรอง</span>
+              {activeFilterCount > 0 && (
+                <span className="min-w-5 h-5 px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
 
             {isFilterModalOpen && (
-              <FilterPanel onClose={() => setIsFilterModalOpen(false)} />
+              <FilterPanel
+                filters={filters}
+                onChange={setFilters}
+                onClose={() => setIsFilterModalOpen(false)}
+              />
             )}
           </div>
 
@@ -294,16 +458,18 @@ export default function TrelloBoardView({ assignment, onBack }) {
         <MindMapView />
       ) : (
         <div className="flex-1 min-h-0 p-3 sm:p-4 flex flex-col md:flex-row gap-3 md:gap-4 overflow-hidden">
-          {/* เมนูกลุ่ม: บนมือถืออยู่ด้านบนกดแล้วเด้ง Popup | บนจอใหญ่เป็น Sidebar ฝั่งซ้าย */}
+          {/* เมนูกลุ่ม + ความคืบหน้าสมาชิก */}
           <BoardGroupSidebar
             isOpen={isBoardSidebarOpen}
             setIsOpen={setIsBoardSidebarOpen}
+            columns={columns}
+            dueDate={groupDueDate ? formatToDDMMYYYY(groupDueDate) : ''}
             onOpenGroupInfo={() => setIsGroupModalOpen(true)}
-            onAttachFile={() => alert('แนบไฟล์งานสำเร็จ')}
+            onAttachFile={(newFiles) => setFiles((prev) => [...prev, ...newFiles])}
             onSubmitWork={() => alert('ส่งงานเรียบร้อยแล้ว!')}
           />
 
-          {/* BOARD AREA: มือถือเลื่อนแนวตั้ง | จอใหญ่เลื่อนแนวนอน */}
+          {/* BOARD AREA */}
           <div
             ref={boardScrollRef}
             className="flex-1 min-w-0 min-h-0 rounded-2xl bg-slate-100/60 border border-slate-200/80 overflow-y-auto md:overflow-x-auto md:overflow-y-hidden"
@@ -312,6 +478,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
               <div className="flex flex-col md:flex-row gap-3 md:gap-4 items-stretch md:items-start md:h-full">
                 {columns.map((col) => {
                   const isCollapsed = Boolean(collapsedCols[col.id]);
+                  const visibleCards = col.cards.filter(matchesFilter);
                   return (
                     <div
                       key={col.id}
@@ -327,7 +494,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
                           : ''
                       }`}
                     >
-                      {/* หัวคอลัมน์: ฝั่งซ้าย (ชื่อ + เลข) | ฝั่งขวา (ปุ่มพับ/กาง) */}
+                      {/* หัวคอลัมน์ */}
                       <div
                         onClick={() => toggleColumn(col.id)}
                         className={`flex items-center justify-between px-1 shrink-0 cursor-pointer ${
@@ -339,7 +506,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
                             {col.title}
                           </h4>
                           <span className="min-w-6 h-6 px-1.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold flex items-center justify-center shrink-0">
-                            {col.cards.length}
+                            {visibleCards.length}
                           </span>
                         </div>
 
@@ -360,84 +527,96 @@ export default function TrelloBoardView({ assignment, onBack }) {
                         </button>
                       </div>
 
-                      {/* รายการการ์ดและปุ่มเพิ่มการ์ด (ซ่อนเมื่อพับ) */}
+                      {/* รายการการ์ด */}
                       {!isCollapsed && (
                         <>
                           <div className="space-y-2 mb-2.5 flex-1 min-h-0 md:overflow-y-auto pr-0.5 [scrollbar-width:thin]">
-                            {col.cards.map((card) => (
-                              <div
-                                key={card.id}
-                                draggable
-                                onDragStart={(e) => {
-                                  e.dataTransfer.effectAllowed = 'move';
-                                  e.dataTransfer.setData('text/plain', card.id);
-                                  setDragging({ cardId: card.id, fromColumnId: col.id });
-                                }}
-                                onDragEnd={endDrag}
-                                onDragOver={(e) => {
-                                  if (!dragging) return;
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setDragOver({ columnId: col.id, cardId: card.id });
-                                }}
-                                onDrop={(e) => handleDrop(e, col.id, card.id)}
-                                onClick={() => setOpenCard({ columnId: col.id, cardId: card.id })}
-                                className={`bg-white border border-slate-200/90 hover:border-blue-300 hover:shadow-sm rounded-xl p-3 text-sm text-slate-800 cursor-grab active:cursor-grabbing transition ${
-                                  dragging?.cardId === card.id ? 'opacity-40' : ''
-                                } ${
-                                  dragging &&
-                                  dragOver?.cardId === card.id &&
-                                  dragging.cardId !== card.id
-                                    ? 'border-t-2 border-t-blue-500'
-                                    : ''
-                                }`}
-                              >
-                                <div className="font-medium break-words leading-snug">
-                                  {card.title}
-                                </div>
-
-                                {(card.priority ||
-                                  card.dueDate ||
-                                  card.assignees?.length > 0 ||
-                                  card.subtasks?.length > 0) && (
-                                  <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                                    {card.priority && (
-                                      <span
-                                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                          card.priority === 'urgent'
-                                            ? 'bg-rose-50 text-rose-600 border border-rose-200/70'
-                                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
-                                        }`}
-                                      >
-                                        {PRIORITIES[card.priority]}
-                                      </span>
-                                    )}
-                                    {card.dueDate && (
-                                      <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 text-[11px] font-medium">
-                                        {formatDueDate(card.dueDate)}
-                                      </span>
-                                    )}
-                                    {card.subtasks?.length > 0 && (
-                                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">
-                                        งานย่อย {card.subtasks.filter((s) => s.done).length}/
-                                        {card.subtasks.length}
-                                      </span>
-                                    )}
-                                    {card.assignees?.map((id) => {
-                                      const m = MEMBERS.find((x) => x.id === id);
-                                      return m ? (
-                                        <span
-                                          key={id}
-                                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-slate-900 ${m.bg}`}
-                                        >
-                                          {m.initial}
-                                        </span>
-                                      ) : null;
-                                    })}
-                                  </div>
-                                )}
+                            {visibleCards.length === 0 && activeFilterCount > 0 ? (
+                              <div className="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                                ไม่พบงานที่ตรงกับตัวกรอง
                               </div>
-                            ))}
+                            ) : (
+                              visibleCards.map((card) => (
+                                <div
+                                  key={card.id}
+                                  draggable
+                                  onDragStart={(e) => {
+                                    e.dataTransfer.effectAllowed = 'move';
+                                    e.dataTransfer.setData('text/plain', card.id);
+                                    setDragging({ cardId: card.id, fromColumnId: col.id });
+                                  }}
+                                  onDragEnd={endDrag}
+                                  onDragOver={(e) => {
+                                    if (!dragging) return;
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setDragOver({ columnId: col.id, cardId: card.id });
+                                  }}
+                                  onDrop={(e) => handleDrop(e, col.id, card.id)}
+                                  onClick={() => setOpenCard({ columnId: col.id, cardId: card.id })}
+                                  className={`bg-white border border-slate-200/90 hover:border-blue-300 hover:shadow-sm rounded-xl p-3 text-sm text-slate-800 cursor-grab active:cursor-grabbing transition ${
+                                    dragging?.cardId === card.id ? 'opacity-40' : ''
+                                  } ${
+                                    dragging &&
+                                    dragOver?.cardId === card.id &&
+                                    dragging.cardId !== card.id
+                                      ? 'border-t-2 border-t-blue-500'
+                                      : ''
+                                  }`}
+                                >
+                                  <div className="font-medium break-words leading-snug">
+                                    {card.title}
+                                  </div>
+
+                                  {(card.priority ||
+                                    card.dueDate ||
+                                    card.assignees?.length > 0 ||
+                                    card.subtasks?.length > 0) && (
+                                    <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                                      {card.priority && (
+                                        <span
+                                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                            card.priority === 'urgent'
+                                              ? 'bg-rose-50 text-rose-600 border border-rose-200/70'
+                                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                                          }`}
+                                        >
+                                          {PRIORITIES[card.priority]}
+                                        </span>
+                                      )}
+                                      {card.dueDate && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 text-[11px] font-medium">
+                                          <Calendar className="w-3 h-3" />
+                                          {formatDueDate(card.dueDate)}
+                                        </span>
+                                      )}
+                                      {card.subtasks?.length > 0 && (
+                                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">
+                                          งานย่อย {card.subtasks.filter((s) => s.done).length}/
+                                          {card.subtasks.length}
+                                        </span>
+                                      )}
+                                      {card.assignees?.map((id) => {
+                                        const m = MEMBERS.find((x) => x.id === id);
+                                        return m ? (
+                                          <span
+                                            key={id}
+                                            className="inline-flex items-center gap-1 pl-0.5 pr-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium"
+                                          >
+                                            <span
+                                              className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold text-slate-900 ${m.bg}`}
+                                            >
+                                              {m.initial}
+                                            </span>
+                                            <span>{m.name || m.initial}</span>
+                                          </span>
+                                        ) : null;
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              ))
+                            )}
                           </div>
 
                           <button
@@ -525,7 +704,11 @@ export default function TrelloBoardView({ assignment, onBack }) {
         createPortal(
           <div
             className="fixed inset-0 z-[100] bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4"
-            onClick={() => setIsGroupModalOpen(false)}
+            onClick={() => {
+              setIsGroupModalOpen(false);
+              setIsAddingMember(false);
+              setNewMemberName('');
+            }}
           >
             <div
               className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden"
@@ -543,7 +726,11 @@ export default function TrelloBoardView({ assignment, onBack }) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsGroupModalOpen(false)}
+                  onClick={() => {
+                    setIsGroupModalOpen(false);
+                    setIsAddingMember(false);
+                    setNewMemberName('');
+                  }}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                 >
                   <X className="w-5 h-5" />
@@ -551,39 +738,121 @@ export default function TrelloBoardView({ assignment, onBack }) {
               </div>
 
               <div className="p-6 space-y-5">
+                {/* สมาชิกในกลุ่ม */}
                 <div>
-                  <span className="text-xs font-semibold text-slate-700 block mb-2">
-                    สมาชิกในกลุ่ม
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-full bg-amber-300 flex items-center justify-center text-xs font-bold text-slate-900">
-                      N
-                    </div>
-                    <div className="w-9 h-9 rounded-full bg-emerald-500 flex items-center justify-center text-xs font-bold text-white">
-                      C
-                    </div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-semibold text-slate-700">
+                      สมาชิกในกลุ่ม ({groupMembers.length})
+                    </span>
                     <button
                       type="button"
-                      onClick={() => alert('เพิ่มสมาชิก')}
-                      className="w-9 h-9 rounded-full bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 border border-dashed border-slate-300 flex items-center justify-center transition cursor-pointer"
+                      onClick={() => {
+                        setIsGroupModalOpen(false);
+                        setIsShareModalOpen(true);
+                      }}
+                      className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>เชิญผ่านลิงก์/รหัส</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {groupMembers.map((m) => (
+                      <div
+                        key={m.id}
+                        title={m.name}
+                        className="inline-flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-slate-50 border border-slate-200/80"
+                      >
+                        <div
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${m.bg}`}
+                        >
+                          {m.initial}
+                        </div>
+                        <span className="text-xs font-medium text-slate-700">{m.name}</span>
+                      </div>
+                    ))}
+
+                    <button
+                      type="button"
+                      onClick={() => setIsAddingMember((prev) => !prev)}
+                      className={`w-9 h-9 rounded-full border border-dashed flex items-center justify-center transition cursor-pointer ${
+                        isAddingMember
+                          ? 'bg-blue-50 text-blue-600 border-blue-400'
+                          : 'bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 border-slate-300'
+                      }`}
                       title="เพิ่มสมาชิก"
+                      aria-label="เพิ่มสมาชิก"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
                   </div>
+
+                  {/* ช่องเพิ่มสมาชิกแบบ Inline */}
+                  {isAddingMember && (
+                    <div className="mt-3 flex items-center gap-2">
+                      <input
+                        autoFocus
+                        type="text"
+                        value={newMemberName}
+                        onChange={(e) => setNewMemberName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleAddMember();
+                          if (e.key === 'Escape') {
+                            setIsAddingMember(false);
+                            setNewMemberName('');
+                          }
+                        }}
+                        placeholder="กรอกอีเมลสมาชิกที่ต้องการเพิ่ม..."
+                        className="flex-1 h-9 px-3 rounded-xl border border-blue-400 bg-white text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:ring-4 focus:ring-blue-500/10 select-text"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddMember}
+                        disabled={!newMemberName.trim()}
+                        className="h-9 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer transition shrink-0"
+                      >
+                        เพิ่ม
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingMember(false);
+                          setNewMemberName('');
+                        }}
+                        className="w-9 h-9 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition shrink-0"
+                        aria-label="ยกเลิก"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
+                {/* ตั้งค่าวันกำหนดส่ง */}
                 <div>
-                  <button
-                    type="button"
-                    onClick={() => alert('ตั้งค่าวันกำหนดส่ง')}
-                    className="h-9 px-4 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer"
-                  >
-                    <Calendar className="w-4 h-4" />
-                    <span>ตั้งค่าวันกำหนดส่ง</span>
-                  </button>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    วันกำหนดส่ง
+                  </label>
+                  <div className="relative">
+                    <div className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50/50 text-sm flex items-center justify-between pointer-events-none">
+                      <span className={groupDueDate ? 'text-slate-900 font-medium' : 'text-slate-400'}>
+                        {groupDueDate ? formatToDDMMYYYY(groupDueDate) : 'dd/mm/yyyy'}
+                      </span>
+                      <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
+                    </div>
+                    <input
+                      type="date"
+                      value={groupDueDate}
+                      onChange={(e) => setGroupDueDate(e.target.value)}
+                      onClick={(e) => e.target.showPicker?.()}
+                      aria-label="ตั้งค่าวันกำหนดส่ง"
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    />
+                  </div>
                 </div>
 
+                {/* ไฟล์งานทั้งหมด */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <h4 className="text-xs font-semibold text-slate-700 m-0">
@@ -591,18 +860,25 @@ export default function TrelloBoardView({ assignment, onBack }) {
                     </h4>
                     <button
                       type="button"
-                      onClick={handleAddFile}
+                      onClick={() => groupFileInputRef.current?.click()}
                       className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Upload className="w-3.5 h-3.5" />
                       <span>เพิ่มไฟล์</span>
                     </button>
+                    <input
+                      ref={groupFileInputRef}
+                      type="file"
+                      multiple
+                      hidden
+                      onChange={handleGroupFileChange}
+                    />
                   </div>
 
                   <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
                     {files.map((file, idx) => (
                       <div
-                        key={idx}
+                        key={`${file}-${idx}`}
                         className="bg-slate-50 border border-slate-200/80 rounded-xl py-2.5 px-3.5 flex items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -630,7 +906,11 @@ export default function TrelloBoardView({ assignment, onBack }) {
               <div className="px-6 py-4 bg-slate-50/70 border-t border-slate-100 flex justify-end">
                 <button
                   type="button"
-                  onClick={() => setIsGroupModalOpen(false)}
+                  onClick={() => {
+                    setIsGroupModalOpen(false);
+                    setIsAddingMember(false);
+                    setNewMemberName('');
+                  }}
                   className="h-10 px-5 bg-blue-600 hover:bg-blue-700 rounded-xl text-white text-sm font-semibold cursor-pointer transition shadow-xs shadow-blue-600/20"
                 >
                   เสร็จสิ้น
@@ -660,7 +940,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
                   <div>
                     <h3 className="text-lg font-bold text-slate-900 m-0">เชิญสมาชิกเข้ากลุ่ม</h3>
                     <p className="text-sm text-slate-500 mt-0.5 m-0">
-                      แชร์รหัสกลุ่มให้เพื่อนร่วมทีมเข้าร่วมบอร์ดนี้
+                      แชร์รหัสกลุ่มหรือลิงก์ให้เพื่อนร่วมทีมเข้าร่วมบอร์ดนี้
                     </p>
                   </div>
                 </div>
@@ -674,20 +954,21 @@ export default function TrelloBoardView({ assignment, onBack }) {
               </div>
 
               <div className="p-6 space-y-5">
+                {/* รหัสกลุ่ม */}
                 <div>
                   <span className="text-xs font-semibold text-slate-700 block mb-1.5">
                     รหัสกลุ่ม
                   </span>
-                  <div className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-4 flex items-center justify-between">
+                  <div className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-4 flex items-center justify-between gap-2">
                     <span className="text-slate-900 font-bold text-base tracking-wider">
-                      ASDF31
+                      {GROUP_CODE}
                     </span>
                     <button
                       type="button"
-                      onClick={handleCopyCode}
-                      className="text-blue-600 hover:text-blue-700 flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition"
+                      onClick={() => handleCopy(GROUP_CODE, 'code')}
+                      className="text-blue-600 hover:text-blue-700 flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition shrink-0"
                     >
-                      {copied ? (
+                      {copiedType === 'code' ? (
                         <>
                           <Check className="w-4 h-4 text-emerald-600" />
                           <span className="text-emerald-600">คัดลอกแล้ว</span>
@@ -700,43 +981,72 @@ export default function TrelloBoardView({ assignment, onBack }) {
                       )}
                     </button>
                   </div>
+                </div>
+
+                {/* ลิงก์เชิญเข้ากลุ่ม */}
+                <div>
+                  <span className="text-xs font-semibold text-slate-700 block mb-1.5">
+                    ลิงก์เชิญเข้ากลุ่ม
+                  </span>
+                  <div className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Link2 className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span className="text-slate-700 text-xs sm:text-sm truncate select-text">
+                        {inviteLink}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(inviteLink, 'link')}
+                      className="text-blue-600 hover:text-blue-700 flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition shrink-0"
+                    >
+                      {copiedType === 'link' ? (
+                        <>
+                          <Check className="w-4 h-4 text-emerald-600" />
+                          <span className="text-emerald-600">คัดลอกแล้ว</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" />
+                          <span>คัดลอกลิงก์</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                   <p className="text-slate-400 text-xs mt-1.5 m-0">
-                    ใครก็ตามที่มีรหัสนี้สามารถเข้าร่วมเป็นสมาชิกในกลุ่มได้
+                    ใครก็ตามที่มีรหัสหรือลิงก์นี้สามารถเข้าร่วมเป็นสมาชิกในกลุ่มได้
                   </p>
                 </div>
 
+                {/* รายชื่อสมาชิก */}
                 <div>
                   <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2.5">
-                    <span>สมาชิกกลุ่ม (2)</span>
+                    <span>สมาชิกกลุ่ม ({groupMembers.length})</span>
                     <span>สิทธิ์การใช้งาน</span>
                   </div>
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-amber-300 flex items-center justify-center text-xs font-bold text-slate-900">
-                          N
+                  <div className="space-y-2.5 max-h-40 overflow-y-auto pr-1">
+                    {groupMembers.map((m) => (
+                      <div key={m.id} className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${m.bg}`}
+                          >
+                            {m.initial}
+                          </div>
+                          <span className="text-sm font-medium text-slate-800 truncate">
+                            {m.name}
+                          </span>
                         </div>
-                        <span className="text-sm font-medium text-slate-800">Natchaya Yada</span>
+                        <select
+                          value={m.role}
+                          onChange={(e) => handleRoleChange(m.id, e.target.value)}
+                          className="bg-slate-50 border border-slate-200 text-slate-700 text-xs px-2.5 py-1.5 rounded-lg outline-none focus:border-blue-500 cursor-pointer shrink-0"
+                        >
+                          <option value="สมาชิก">สมาชิก</option>
+                          <option value="แอดมิน">แอดมิน</option>
+                        </select>
                       </div>
-                      <select className="bg-slate-50 border border-slate-200 text-slate-700 text-xs px-2.5 py-1.5 rounded-lg outline-none focus:border-blue-500 cursor-pointer">
-                        <option>สมาชิก</option>
-                        <option>แอดมิน</option>
-                      </select>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-xs font-bold text-white">
-                          C
-                        </div>
-                        <span className="text-sm font-medium text-slate-800">
-                          Chayaporn Somsiri
-                        </span>
-                      </div>
-                      <select className="bg-slate-50 border border-slate-200 text-slate-700 text-xs px-2.5 py-1.5 rounded-lg outline-none focus:border-blue-500 cursor-pointer">
-                        <option>สมาชิก</option>
-                        <option>แอดมิน</option>
-                      </select>
-                    </div>
+                    ))}
                   </div>
                 </div>
               </div>

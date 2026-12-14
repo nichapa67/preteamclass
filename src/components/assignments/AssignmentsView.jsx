@@ -4,12 +4,11 @@ import {
   Users,
   User,
   Calendar,
-  //CheckCircle2,
   ChevronRight,
   FolderKanban,
   FileText,
-  //ClipboardList,
   X,
+  Info,
 } from 'lucide-react';
 import TrelloBoardView from '../board/TrelloBoardView';
 import AssignmentActions from './AssignmentActions';
@@ -40,7 +39,7 @@ export default function AssignmentsView() {
     },
   ]);
 
-  const [submittedAssignments, setSubmittedAssignments] = useState([
+  const [submittedAssignments] = useState([
     {
       id: 5,
       title: 'Computer Network Lab 3',
@@ -54,7 +53,7 @@ export default function AssignmentsView() {
 
   const currentList = activeTab === 'pending' ? pendingAssignments : submittedAssignments;
 
-  // งานที่ยังไม่ได้สร้างบอร์ด เพื่อให้เลือกเชื่อมในหน้าต่าง "สร้างบอร์ด" ได้
+  // งานที่ยังไม่ได้สร้างบอร์ด มีการเลือกเชื่อมสร้างบอร์ด
   const unboardedAssignments = pendingAssignments.filter((item) => !item.hasBoard);
 
   const handleCardClick = (item) => {
@@ -67,7 +66,6 @@ export default function AssignmentsView() {
 
   const handleCreateBoard = ({ linkedAssignmentId, title, subject, dueDate, workType, files }) => {
     if (linkedAssignmentId) {
-      // เชื่อมบอร์ดเข้ากับงานที่มีอยู่แล้ว
       setPendingAssignments((prev) =>
         prev.map((item) =>
           item.id === linkedAssignmentId
@@ -76,7 +74,6 @@ export default function AssignmentsView() {
         )
       );
     } else {
-      // สร้างบอร์ดอิสระใหม่
       setPendingAssignments((prev) => [
         {
           id: Date.now(),
@@ -94,12 +91,6 @@ export default function AssignmentsView() {
     setActiveTab('pending');
   };
 
-  const handleSubmitRegularWork = (item) => {
-    setPendingAssignments((prev) => prev.filter((a) => a.id !== item.id));
-    setSubmittedAssignments((prev) => [{ ...item, status: 'submitted' }, ...prev]);
-    setSelectedRegularAssignment(null);
-  };
-
   if (selectedBoardAssignment) {
     return (
       <div className="h-full">
@@ -114,10 +105,9 @@ export default function AssignmentsView() {
   return (
     <div className="w-full min-h-full bg-[#F8FBFF] pb-16">
       <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 space-y-5">
-        {/* แบนเนอร์ส่วนหัว: พื้นหลังสีขาวคลีน */}
+        {/* แบนเนอร์ส่วนหัว */}
         <div className="bg-white border border-slate-200/80 rounded-3xl px-6 py-5 sm:px-8 sm:py-6 shadow-xs">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            {/* ฝั่งซ้าย: หัวข้อ + คำอธิบาย */}
             <div>
               <div
                 role="heading"
@@ -127,11 +117,10 @@ export default function AssignmentsView() {
                 งานของฉัน
               </div>
               <p className="text-sm sm:text-base text-slate-600 mt-1 leading-snug m-0">
-                จัดการงานที่ได้รับมอบหมายและติดตามความคืบหน้าได้อย่างง่ายดาย
+                จัดการงานที่ได้รับมอบหมายและติดตามความคืบหน้าได้ผ่านบอร์ด
               </p>
             </div>
 
-            {/* ฝั่งขวา: ปุ่มเข้าร่วมกลุ่ม + สร้างบอร์ด */}
             <AssignmentActions
               availableAssignments={unboardedAssignments}
               onJoinGroup={(code) => {
@@ -144,7 +133,7 @@ export default function AssignmentsView() {
 
         {/* กรอบล้อมรอบส่วนแท็บและรายการงานทั้งหมด */}
         <div className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6 shadow-xs space-y-5">
-          {/* แถบแท็บเลือกสถานะแบบเส้นขีดใต้ */}
+          {/* แถบแท็บเลือกสถานะ */}
           <div className="border-b border-slate-200 flex items-center gap-6">
             <button
               type="button"
@@ -202,7 +191,6 @@ export default function AssignmentsView() {
                     onClick={() => handleCardClick(item)}
                     className="group bg-white border border-slate-200/80 hover:border-blue-300 rounded-2xl p-4 sm:px-5 sm:py-4 flex items-center justify-between gap-4 hover:shadow-sm transition-all cursor-pointer"
                   >
-                    {/* ฝั่งซ้าย: ไอคอน + ชื่องาน + ป้ายประเภทงาน */}
                     <div className="flex items-center gap-4 min-w-0">
                       <div
                         className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 transition-colors ${
@@ -251,7 +239,6 @@ export default function AssignmentsView() {
                       </div>
                     </div>
 
-                    {/* ฝั่งขวา: วันครบกำหนด + ปุ่มลูกศร */}
                     <div className="flex items-center gap-3 shrink-0">
                       {item.dueDate && (
                         <div className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-50 px-3.5 py-1.5 rounded-full border border-slate-200/70">
@@ -280,7 +267,7 @@ export default function AssignmentsView() {
         </div>
       </div>
 
-      {/* Modal แสดงรายละเอียดสำหรับงานส่งทั่วไป (ที่ไม่ได้สร้างบอร์ด Trello) */}
+      {/* แจ้งสถานะงานที่ยังไม่ได้เชื่อมบอร์ด */}
       {selectedRegularAssignment &&
         createPortal(
           <div
@@ -294,7 +281,7 @@ export default function AssignmentsView() {
               <div className="px-6 pt-5 pb-4 flex items-start justify-between border-b border-slate-100">
                 <div>
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 mb-2">
-                    {selectedRegularAssignment.workType === 'group' ? 'งานกลุ่ม' : 'งานเดี่ยว'} • ส่งงานทั่วไป
+                    {selectedRegularAssignment.workType === 'group' ? 'งานกลุ่ม' : 'งานเดี่ยว'}
                   </span>
                   <h3 className="text-lg font-bold text-slate-900 m-0">
                     {selectedRegularAssignment.title}
@@ -307,38 +294,27 @@ export default function AssignmentsView() {
                   type="button"
                   onClick={() => setSelectedRegularAssignment(null)}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                  aria-label="ปิด"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="p-6 space-y-3 text-sm text-slate-600">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-slate-400" />
-                  <span>กำหนดส่ง: {selectedRegularAssignment.dueDate}</span>
+              <div className="p-6">
+                <div className="flex items-center gap-2.5 text-sm font-medium text-blue-700 bg-blue-50/70 p-3.5 rounded-xl border border-blue-100">
+                  <Info className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>ส่วนนี้ยังไม่เสร็จ ต้องเชื่อมไปหน้าส่งงานในรายวิชา</span>
                 </div>
-                <p className="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-100 m-0">
-                  งานนี้เป็นงานส่งทั่วไป (ยังไม่ได้เชื่อมบอร์ด Trello) สามารถกดยืนยันการส่งงานด้านล่างได้ทันที
-                </p>
               </div>
 
-              <div className="px-6 py-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end gap-2.5">
+              <div className="px-6 py-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end">
                 <button
                   type="button"
                   onClick={() => setSelectedRegularAssignment(null)}
-                  className="h-10 px-4 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200/60 transition cursor-pointer"
+                  className="h-10 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs shadow-blue-600/20 transition cursor-pointer"
                 >
                   ปิด
                 </button>
-                {selectedRegularAssignment.status === 'pending' && (
-                  <button
-                    type="button"
-                    onClick={() => handleSubmitRegularWork(selectedRegularAssignment)}
-                    className="h-10 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs shadow-blue-600/20 transition cursor-pointer"
-                  >
-                    ทำเครื่องหมายว่าส่งแล้ว
-                  </button>
-                )}
               </div>
             </div>
           </div>,

@@ -29,7 +29,7 @@ export default function Sidebar({
 
   return (
     <>
-      {/* ฉากหลังมืดแบบไม่เบลอ (แสดงเฉพาะบนโทรศัพท์ตอนเปิดเมนู) */}
+      {/* ฉากหลังมืดแบบไม่เบลอ */}
       {isSidebarOpen && (
         <div
           className="fixed inset-0 top-14 bg-slate-900/30 z-20 md:hidden"
@@ -37,7 +37,7 @@ export default function Sidebar({
         />
       )}
 
-      {/* Placeholder กันพื้นที่ไว้ 64px บนโทรศัพท์ เพื่อไม่ให้การ์ดชั้นเรียนขยับหรือโดนเบียดตอนเปิดเมนู */}
+      {/* Placeholder กันพื้นที่ไว้ 64px บนโทรศัพท์ */}
       <div className="w-16 shrink-0 md:hidden" aria-hidden="true" />
 
       <aside

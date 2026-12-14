@@ -60,7 +60,7 @@ function Brand({ large = false, className = '' }) {
   );
 }
 
-/* ---------- การ์ด 1: หน้าฟอรัมชั้นเรียน ---------- */
+/* การ์ด 2: หน้าฟอรัมชั้นเรียน */
 function ClassroomCard() {
   return (
     <div className="h-full flex flex-col justify-between gap-2.5">
@@ -134,7 +134,7 @@ function ClassroomCard() {
   );
 }
 
-/* ---------- การ์ด 2: กระดานบอร์ดแบบ Trello ---------- */
+/* การ์ด 2: กระดานบอร์ดแบบ Trello */
 function BoardCard() {
   const columns = [
     {
@@ -218,14 +218,14 @@ function BoardCard() {
   );
 }
 
-/* ---------- การ์ด 3: มุมมองอาจารย์เห็นภาพรวมการแบ่งงาน ---------- */
+/* การ์ด 3: มุมมองอาจารย์เห็นภาพรวมการแบ่งงาน */
 function TeacherOverviewCard() {
   const members = [
     {
       name: 'มายด์',
       initials: 'ม',
       color: 'bg-sky-100 text-sky-700',
-      tasks: 'ER Diagram, เก็บ Requirement',
+      tasks: 'ออกแบบ Database',
       date: 'อัปเดต 12 พ.ย.',
       count: '2 งาน',
       percent: 'w-full',
@@ -234,7 +234,7 @@ function TeacherOverviewCard() {
       name: 'ต้น',
       initials: 'ต',
       color: 'bg-blue-100 text-blue-700',
-      tasks: 'สรุปรายงานบทที่ 3',
+      tasks: 'สรุปรายงานสัปดาห์ที่ 8',
       date: 'อัปเดต 14 พ.ย.',
       count: '1 งาน',
       percent: 'w-1/2',
@@ -255,7 +255,7 @@ function TeacherOverviewCard() {
       <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 shrink-0">
         <div className="flex items-center gap-2">
           <Eye size={15} className="text-blue-600" />
-          <span className="text-xs font-semibold text-slate-800">มุมมองการแบ่งงานกลุ่ม 4</span>
+          <span className="text-xs font-semibold text-slate-800">มุมมองการแบ่งงานกลุ่ม</span>
         </div>
         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
           <FileCheck2 size={11} /> ส่งงานแล้ว
@@ -310,7 +310,7 @@ export default function AuthLayout({ children }) {
   const prevStep = () => setStep((s) => (s - 1 + STEPS.length) % STEPS.length);
   const nextStep = () => setStep((s) => (s + 1) % STEPS.length);
 
-  // สลับสเต็ปอัตโนมัติทุก 4.5 วินาที (รีเซ็ตเวลาใหม่เมื่อกดเปลี่ยนเอง)
+  // สลับทุก 4.5 วินาที
   useEffect(() => {
     const timer = setInterval(() => {
       setStep((prev) => (prev + 1) % STEPS.length);
@@ -332,7 +332,7 @@ export default function AuthLayout({ children }) {
         }
       `}</style>
 
-      {/* ฝั่งซ้าย: ธีมขาว-ฟ้าลายจุด */}
+      {/* ฝั่งซ้าย */}
       <aside
         className="hidden lg:flex w-[50%] max-w-2xl flex-col justify-between p-10 xl:p-12 border-r border-slate-100 relative overflow-hidden"
         style={{
@@ -363,7 +363,7 @@ export default function AuthLayout({ children }) {
               </p>
             </div>
 
-            {/* หัวข้อแบบ Stepper: 1 ──── 2 ──── 3 */}
+            {/* หัวข้อแบบ Stepper */}
             <div className="mt-6">
               <div className="flex items-center">
                 {STEPS.map((s, idx) => {
@@ -408,7 +408,7 @@ export default function AuthLayout({ children }) {
               </div>
             </div>
 
-            {/* การ์ดจำลองหน้าจอ + ปุ่มเลื่อนซ้ายขวา < > ข้างการ์ด */}
+            {/* การ์ดจำลองหน้าจอ + ปุ่มเลื่อนซ้ายขวาข้างการ์ด */}
             <div className="relative mt-4">
               <button
                 type="button"

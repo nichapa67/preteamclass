@@ -258,7 +258,7 @@ function CreateAnnouncementBox({ subject }) {
   );
 }
 
-/* แท็บ 1: ฟอรัม (มุมมองอาจารย์) */
+/* แท็บ 1: ฟอรัม มุมมองอาจารย์ */
 function ForumTab({ subject, onSeeAll, onAssignmentClick }) {
   const posts = [
     { type: 'assignment', id: 'a1', date: '9 ก.ค.', title: 'งาน' },
@@ -360,7 +360,6 @@ function ClassworkTab({ onAssignmentClick, onCreateClick }) {
   return (
     <div className="max-w-[900px] mx-auto px-6 py-8">
       
-      {/* ผูกคำสั่ง onClick={onCreateClick} ไว้ที่ปุ่มสร้าง */}
       <div className="mb-8">
         <button 
           onClick={onCreateClick}

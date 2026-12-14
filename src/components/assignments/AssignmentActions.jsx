@@ -61,7 +61,7 @@ export default function AssignmentActions({
     setFiles(['ไฟล์งานที่ 1.pdf']);
   };
 
-  // เมื่อเลือกเชื่อมกับงานในรายวิชา ให้ดึงข้อมูลงานนั้นมาเติมให้อัตโนมัติ
+  // เมื่อเลือกเชื่อมกับงานในรายวิชา จะดึงข้อมูลงานนั้นมาเติมให้อัตโนมัติ
   const handleSelectLinkedAssignment = (id) => {
     setLinkedAssignmentId(id);
     if (!id) return;
@@ -127,7 +127,7 @@ export default function AssignmentActions({
         </button>
       </div>
 
-      {/* Modal 1: เข้าร่วมกลุ่ม */}
+      {/* เข้าร่วมกลุ่ม */}
       {isJoinModalOpen &&
         createPortal(
           <div
@@ -171,7 +171,7 @@ export default function AssignmentActions({
                       type="text"
                       value={groupCode}
                       onChange={(e) => setGroupCode(e.target.value)}
-                      placeholder="เช่น GRP-9421"
+                      placeholder="เช่น ASDF31"
                       className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition"
                     />
                   </div>
@@ -199,7 +199,7 @@ export default function AssignmentActions({
           document.body
         )}
 
-      {/* Modal 2: สร้างบอร์ด */}
+      {/* สร้างบอร์ด */}
       {isCreateModalOpen &&
         createPortal(
           <div

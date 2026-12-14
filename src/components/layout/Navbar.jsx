@@ -27,7 +27,7 @@ export default function Navbar({ onToggleSidebar, onJoinClass, onCreateClass }) 
         </div>
       </div>
 
-      {/* ฝั่งขวา: ปุ่ม + (สร้าง/เข้าร่วมชั้นเรียน) และ โปรไฟล์ */}
+      {/* ฝั่งขวา: ปุ่ม + สร้าง/เข้าร่วมชั้นเรียน และ โปรไฟล์ */}
       <div className="flex items-center gap-2 sm:gap-3">
         <ClassMenu onJoinClass={onJoinClass} onCreateClass={onCreateClass} />
         <UserMenu />

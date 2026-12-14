@@ -122,7 +122,7 @@ export default function ClassActionMenu({ onJoinClass, onCreateClass }) {
         )}
       </div>
 
-      {/* Popup 1: เข้าร่วมชั้นเรียน (ใช้ createPortal เพื่อคลุมและเบลอทั้งหน้าจอรวม Sidebar) */}
+      {/* Popup 1: เข้าร่วมชั้นเรียน */}
       {modal === 'join' &&
         createPortal(
           <div
