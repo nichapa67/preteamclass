@@ -205,8 +205,7 @@ export default function MindMapView() {
 
     // ย่อขยายขนาด shape และ text
     if (resizeRef.current) {
-      const { id, type, shapeType, handle, startX, startY, origX, origY, origW, origH, origFontSize } =
-        resizeRef.current;
+      const { id, type, shapeType, handle, startX, startY, origX, origY, origW, origH, origFontSize } = resizeRef.current;
       const dx = x - startX;
       const dy = y - startY;
 
@@ -509,7 +508,7 @@ export default function MindMapView() {
                 </div>
               )}
 
-              {/* พื้นหลัง SVG สำหรับรูปสามเหลี่ยม (ปรับสัดส่วนตามขนาดได้) */}
+              {/* พื้นหลัง SVG สำหรับรูปสามเหลี่ยม */}
               {isTriangle && (
                 <svg
                   className="absolute inset-0 w-full h-full pointer-events-none overflow-visible"
@@ -527,7 +526,7 @@ export default function MindMapView() {
                 </svg>
               )}
 
-              {/* ปุ่มลบด้านบนกึ่งกลางเมื่อเลือกกล่อง (ไม่ทับจุดดึงมุม) */}
+              {/* ปุ่มลบด้านบนกึ่งกลางเมื่อเลือกกล่อง */}
               {isSelected && !isEditing && (
                 <button
                   type="button"
@@ -592,7 +591,7 @@ export default function MindMapView() {
         })}
       </div>
 
-      {/* แถบเครื่องมือลอยด้านซ้าย (ธีม Blue-White) */}
+      {/* แถบเครื่องมือลอยด้านซ้าย */}
       <div
         data-toolbar
         className="absolute left-4 sm:left-6 top-1/2 -translate-y-1/2 flex items-start gap-2.5 z-10"
