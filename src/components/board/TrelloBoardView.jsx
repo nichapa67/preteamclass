@@ -43,7 +43,7 @@ const AVATAR_COLORS = [
 
 const GROUP_CODE = 'ASDF31';
 
-// แปลงวันที่รูปแบบ dd/mm/yyyy เป็น yyyy-mm-dd สำหรับ <input type="date">
+// แปลงวันที่ dd/mm/yyyy เป็น yyyy-mm-dd สำหรับ <input type="date">
 function parseToISODate(dateStr) {
   if (!dateStr) return '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;

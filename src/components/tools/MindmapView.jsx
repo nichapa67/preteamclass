@@ -80,7 +80,7 @@ export default function MindMapView() {
   const nextIdRef = useRef(100);
 
   const [activeTool, setActiveTool] = useState('select');
-  const [activeShape, setActiveShape] = useState('rect'); // 'rect' | 'circle' | 'triangle'
+  const [activeShape, setActiveShape] = useState('rect');
   const [activeColor, setActiveColor] = useState('blue');
   const [nodes, setNodes] = useState(INITIAL_NODES);
   const [strokes, setStrokes] = useState([]);
