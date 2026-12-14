@@ -203,7 +203,7 @@ export default function MindMapView() {
       return;
     }
 
-    // ย่อ-ขยายขนาด shape และ text
+    // ย่อขยายขนาด shape และ text
     if (resizeRef.current) {
       const { id, type, shapeType, handle, startX, startY, origX, origY, origW, origH, origFontSize } =
         resizeRef.current;
