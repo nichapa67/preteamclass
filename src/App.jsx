@@ -18,7 +18,7 @@ function AppGate() {
 
   if (loading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gray-50 text-blue-600">
+      <div className="h-dvh flex items-center justify-center bg-gray-50 text-blue-600">
         <Loader2 size={32} className="animate-spin" aria-label="กำลังโหลด" />
       </div>
     );
@@ -83,7 +83,7 @@ function MainApp() {
 
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-gray-50 font-sans text-gray-800">
+    <div className="h-dvh flex flex-col overflow-hidden bg-gray-50 font-sans text-gray-800">
 
       {/* Navbar */}
       <Navbar onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} />

@@ -321,7 +321,7 @@ export default function AuthLayout({ children }) {
   const current = STEPS[step];
 
   return (
-    <div className="min-h-screen flex bg-white font-sans text-slate-800 selection:bg-blue-100 selection:text-blue-900">
+    <div className="min-h-dvh flex bg-white font-sans text-slate-800 selection:bg-blue-100 selection:text-blue-900">
       <style>{`
         @keyframes fadeSlideUp {
           from { opacity: 0; transform: translateY(6px); }

@@ -315,7 +315,7 @@ export default function ImageToPdfView({ onDone, onBack }) {
   };
 
   return (
-    <div className="w-full h-full min-h-screen bg-[#F8FBFF] flex flex-col font-sans select-none relative">
+    <div className="w-full h-full min-h-dvh bg-[#F8FBFF] flex flex-col font-sans select-none relative">
       {/* INPUT ซ่อนสำหรับเลือกไฟล์รูป */}
       <input
         ref={fileInputRef}

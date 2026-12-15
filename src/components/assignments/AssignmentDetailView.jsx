@@ -45,7 +45,7 @@ export default function AssignmentDetailView({ assignment }) {
   }
 
   return (
-    <div className="w-full min-h-screen bg-white">
+    <div className="w-full min-h-dvh bg-white">
       <div className="max-w-[1000px] mx-auto px-6 py-8 flex flex-col md:flex-row gap-8">
         
         {/* คอลัมน์ซ้าย: รายละเอียดงานและความคิดเห็น  */}

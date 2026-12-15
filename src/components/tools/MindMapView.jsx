@@ -67,10 +67,10 @@ const TEXT_HANDLES = [
 ];
 
 const INITIAL_NODES = [
-  { id: 'n1', type: 'shape', shapeType: 'rect', x: 80, y: 90, width: 136, height: 52, text: 'ทดสอบ', color: 'blue' },
-  { id: 'n2', type: 'shape', shapeType: 'circle', x: 320, y: 50, width: 112, height: 112, text: 'Test', color: 'emerald' },
-  { id: 'n3', type: 'shape', shapeType: 'triangle', x: 310, y: 200, width: 144, height: 126, text: 'ลอง', color: 'indigo' },
-  { id: 'n4', type: 'comment', x: 80, y: 210, text: 'อย่าลืมแก้อันเก่าด้วยนะ', color: 'amber' },
+  { id: 'n1', type: 'shape', shapeType: 'rect', x: 24, y: 40, width: 124, height: 48, text: 'ทดสอบ', color: 'blue' },
+  { id: 'n2', type: 'shape', shapeType: 'circle', x: 180, y: 28, width: 96, height: 96, text: 'Test', color: 'emerald' },
+  { id: 'n3', type: 'shape', shapeType: 'triangle', x: 172, y: 150, width: 120, height: 106, text: 'ลอง', color: 'indigo' },
+  { id: 'n4', type: 'comment', x: 24, y: 140, text: 'อย่าลืมแก้อันเก่าด้วยนะ', color: 'amber' },
 ];
 
 const BOARD_WIDTH = 2400;
@@ -644,10 +644,10 @@ export default function MindMapView() {
       {/* แถบเครื่องมือ: บนมือถืออยู่ด้านล่างแนวนอน | บนจอใหญ่ลอยด้านซ้ายแนวตั้ง */}
       <div
         data-toolbar
-        className="absolute bottom-3 sm:bottom-auto left-1/2 sm:left-6 -translate-x-1/2 sm:translate-x-0 sm:top-1/2 sm:-translate-y-1/2 flex flex-col-reverse sm:flex-row items-center sm:items-start gap-2 sm:gap-2.5 z-20 w-max max-w-[calc(100%-1rem)]"
+        className="absolute bottom-4 sm:bottom-auto left-1/2 sm:left-6 -translate-x-1/2 sm:translate-x-0 sm:top-1/2 sm:-translate-y-1/2 flex flex-col-reverse sm:flex-row items-center sm:items-start gap-2 sm:gap-2.5 z-30 max-w-[calc(100%-1rem)]"
       >
         {/* แถบเครื่องมือหลัก */}
-        <div className="bg-white/95 backdrop-blur-xs border border-slate-200/80 rounded-2xl p-1 sm:p-2 flex flex-row sm:flex-col items-center gap-0.5 sm:gap-1.5 shadow-md">
+        <div className="bg-white/95 backdrop-blur-xs border border-slate-200/80 rounded-2xl p-1 sm:p-2 flex flex-row sm:flex-col items-center gap-0.5 sm:gap-1.5 shadow-lg overflow-x-auto max-w-full [scrollbar-width:none]">
           {TOOLS.map(({ id, icon: Icon, title }) => {
             const isActive = activeTool === id;
             return (
@@ -706,7 +706,7 @@ export default function MindMapView() {
 
         {/* แถบเลือกรูปทรง + เลือกสี */}
         {showColorPicker && (
-          <div className="bg-white/95 backdrop-blur-xs border border-slate-200/80 rounded-2xl p-1.5 sm:p-2 flex flex-row sm:flex-col items-center gap-1.5 sm:gap-2 shadow-md">
+          <div className="bg-white/95 backdrop-blur-xs border border-slate-200/80 rounded-2xl p-1.5 sm:p-2 flex flex-row sm:flex-col items-center gap-1.5 sm:gap-2 shadow-lg max-w-full overflow-x-auto [scrollbar-width:none]">
             {activeTool === 'shape' && (
               <>
                 {SHAPE_TYPES.map(({ id, icon: Icon, title }) => (
@@ -716,7 +716,7 @@ export default function MindMapView() {
                     title={title}
                     aria-label={title}
                     onClick={() => setActiveShape(id)}
-                    className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center cursor-pointer transition ${
+                    className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition ${
                       activeShape === id
                         ? 'bg-blue-100 text-blue-600'
                         : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
@@ -725,7 +725,7 @@ export default function MindMapView() {
                     <Icon className="w-4 h-4 stroke-[2.2]" />
                   </button>
                 ))}
-                <div className="w-px h-5 sm:w-5 sm:h-px bg-slate-200 mx-0.5 sm:mx-0 sm:my-0.5" />
+                <div className="w-px h-5 sm:w-5 sm:h-px bg-slate-200 mx-0.5 sm:mx-0 sm:my-0.5 shrink-0" />
               </>
             )}
 
@@ -735,7 +735,7 @@ export default function MindMapView() {
                 type="button"
                 onClick={() => setActiveColor(c.id)}
                 aria-label={`เลือกสี ${c.id}`}
-                className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full ${c.dot} cursor-pointer transition ${
+                className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full shrink-0 ${c.dot} cursor-pointer transition ${
                   activeColor === c.id
                     ? 'ring-2 ring-offset-2 ring-blue-500 scale-110'
                     : 'opacity-80 hover:opacity-100'

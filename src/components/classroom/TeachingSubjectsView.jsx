@@ -103,7 +103,7 @@ export default function TeachingSubjectsView({ onSubjectClick }) {
   ];
 
   return (
-    <div className="w-full min-h-screen bg-white p-6 md:p-8">
+    <div className="w-full min-h-dvh bg-white p-6 md:p-8">
       <div className="max-w-[1200px] mx-auto">
         {/* หัวข้อหน้า */}
         <h2 className="text-[26px] font-medium text-gray-900 mb-6 pb-3 border-b border-gray-300">

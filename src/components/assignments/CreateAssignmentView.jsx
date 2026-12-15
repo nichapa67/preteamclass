@@ -15,7 +15,7 @@ export default function CreateAssignmentView({ onCancel }) {
   const [groupSize, setGroupSize] = useState(2);
 
   return (
-    <div className="w-full min-h-screen bg-white flex flex-col">
+    <div className="w-full min-h-dvh bg-white flex flex-col">
       
       {/* แถบ Header */}
       <div className="h-[64px] border-b border-gray-200 flex items-center justify-between px-8 shrink-0 bg-white sticky top-0 z-10">
