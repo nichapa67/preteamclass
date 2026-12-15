@@ -11,14 +11,15 @@ import {
   Square,
   Circle,
   Triangle,
+  LocateFixed,
 } from 'lucide-react';
 
 const TOOLS = [
-  { id: 'select', icon: MousePointer2, title: 'เลือก / ย้าย', hint: 'คลิกเพื่อเลือก ลากเพื่อย้าย ดึงมุมเพื่อย่อ-ขยาย หรือดับเบิลคลิกเพื่อแก้ไขข้อความ' },
-  { id: 'shape', icon: Shapes, title: 'เพิ่มรูปทรง', hint: 'เลือกรูปทรงและสี จากนั้นคลิกบนพื้นที่ว่างเพื่อวาง' },
-  { id: 'text', icon: Type, title: 'เพิ่มข้อความ', hint: 'คลิกบนพื้นที่ว่างเพื่อพิมพ์ข้อความ' },
+  { id: 'select', icon: MousePointer2, title: 'เลือก / ย้าย', hint: 'คลิกเพื่อเลือก ลากเพื่อย้าย ลากพื้นที่ว่างเพื่อเลื่อนกระดาน หรือดับเบิลคลิกเพื่อแก้ไข' },
+  { id: 'shape', icon: Shapes, title: 'เพิ่มรูปทรง', hint: 'เลือกรูปทรงและสี จากนั้นแตะบนพื้นที่ว่างเพื่อวาง' },
+  { id: 'text', icon: Type, title: 'เพิ่มข้อความ', hint: 'แตะบนพื้นที่ว่างเพื่อพิมพ์ข้อความ' },
   { id: 'draw', icon: PenTool, title: 'วาดเส้นอิสระ', hint: 'กดค้างแล้วลากเพื่อวาดเส้นหรือโยงความสัมพันธ์' },
-  { id: 'comment', icon: MessageCircleMore, title: 'เพิ่มความคิดเห็น', hint: 'คลิกบนพื้นที่ว่างเพื่อแปะโน้ตความคิดเห็น' },
+  { id: 'comment', icon: MessageCircleMore, title: 'เพิ่มความคิดเห็น', hint: 'แตะบนพื้นที่ว่างเพื่อแปะโน้ตความคิดเห็น' },
 ];
 
 const SHAPE_TYPES = [
@@ -66,17 +67,21 @@ const TEXT_HANDLES = [
 ];
 
 const INITIAL_NODES = [
-  { id: 'n1', type: 'shape', shapeType: 'rect', x: 260, y: 140, width: 136, height: 52, text: 'ทดสอบ', color: 'blue' },
-  { id: 'n2', type: 'shape', shapeType: 'circle', x: 520, y: 70, width: 112, height: 112, text: 'Test', color: 'emerald' },
-  { id: 'n3', type: 'shape', shapeType: 'triangle', x: 510, y: 210, width: 144, height: 126, text: 'ลอง', color: 'indigo' },
-  { id: 'n4', type: 'comment', x: 260, y: 250, text: 'อย่าลืมแก้อันเก่าด้วยนะ', color: 'amber' },
+  { id: 'n1', type: 'shape', shapeType: 'rect', x: 80, y: 90, width: 136, height: 52, text: 'ทดสอบ', color: 'blue' },
+  { id: 'n2', type: 'shape', shapeType: 'circle', x: 320, y: 50, width: 112, height: 112, text: 'Test', color: 'emerald' },
+  { id: 'n3', type: 'shape', shapeType: 'triangle', x: 310, y: 200, width: 144, height: 126, text: 'ลอง', color: 'indigo' },
+  { id: 'n4', type: 'comment', x: 80, y: 210, text: 'อย่าลืมแก้อันเก่าด้วยนะ', color: 'amber' },
 ];
 
+const BOARD_WIDTH = 2400;
+const BOARD_HEIGHT = 1800;
+
 export default function MindMapView() {
-  const canvasRef = useRef(null);
+  const viewportRef = useRef(null);
   const dragRef = useRef(null);
   const resizeRef = useRef(null);
   const drawingRef = useRef(null);
+  const panRef = useRef(null);
   const nextIdRef = useRef(100);
 
   const [activeTool, setActiveTool] = useState('select');
@@ -87,6 +92,10 @@ export default function MindMapView() {
   const [history, setHistory] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [editingId, setEditingId] = useState(null);
+
+  // ตำแหน่งเลื่อนหน้ากระดาษ (Pan)
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
 
   const pushHistory = () => {
     setHistory((prev) => [...prev.slice(-19), { nodes, strokes }]);
@@ -109,6 +118,10 @@ export default function MindMapView() {
     setStrokes([]);
     setSelectedId(null);
     setEditingId(null);
+  };
+
+  const handleResetView = () => {
+    setPan({ x: 0, y: 0 });
   };
 
   const deleteById = (id) => {
@@ -134,15 +147,19 @@ export default function MindMapView() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [editingId, selectedId, nodes, strokes]);
 
-  const getPoint = (e) => {
-    const rect = canvasRef.current.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  // คำนวณพิกัดจริงบนกระดาษ (หักลบระยะที่เลื่อนหน้ากระดาษ pan.x, pan.y)
+  const getBoardPoint = (e) => {
+    const rect = viewportRef.current.getBoundingClientRect();
+    return {
+      x: e.clientX - rect.left - pan.x,
+      y: e.clientY - rect.top - pan.y,
+    };
   };
 
-  // Canvas events
+  // Canvas / Viewport events
   const handleCanvasPointerDown = (e) => {
     if (e.target.closest('[data-toolbar]') || e.target.closest('[data-node]')) return;
-    const { x, y } = getPoint(e);
+    const { x, y } = getBoardPoint(e);
 
     if (activeTool === 'draw') {
       pushHistory();
@@ -151,7 +168,7 @@ export default function MindMapView() {
       const colorObj = COLORS.find((c) => c.id === activeColor) || COLORS[0];
       drawingRef.current = id;
       setStrokes((prev) => [...prev, { id, color: colorObj.stroke, points: [[x, y]] }]);
-      canvasRef.current.setPointerCapture(e.pointerId);
+      viewportRef.current.setPointerCapture(e.pointerId);
       return;
     }
 
@@ -176,8 +193,8 @@ export default function MindMapView() {
           id,
           type: activeTool,
           shapeType: activeTool === 'shape' ? activeShape : undefined,
-          x,
-          y,
+          x: Math.max(0, x),
+          y: Math.max(0, y),
           ...shapeDims,
           ...(activeTool === 'text' ? { fontSize: 16 } : {}),
           text: defaultText,
@@ -189,11 +206,33 @@ export default function MindMapView() {
       return;
     }
 
+    // โหมด select และกดบนพื้นที่ว่าง -> เริ่มเลื่อนหน้ากระดาษ (Pan)
     setSelectedId(null);
+    panRef.current = {
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origPanX: pan.x,
+      origPanY: pan.y,
+    };
+    setIsPanning(true);
+    viewportRef.current.setPointerCapture(e.pointerId);
   };
 
   const handleCanvasPointerMove = (e) => {
-    const { x, y } = getPoint(e);
+    // เลื่อนหน้ากระดาษ (Pan)
+    if (panRef.current) {
+      const { startClientX, startClientY, origPanX, origPanY } = panRef.current;
+      const rect = viewportRef.current.getBoundingClientRect();
+      const minX = Math.min(0, rect.width - BOARD_WIDTH);
+      const minY = Math.min(0, rect.height - BOARD_HEIGHT);
+
+      const nextX = Math.min(80, Math.max(minX - 80, origPanX + (e.clientX - startClientX)));
+      const nextY = Math.min(80, Math.max(minY - 80, origPanY + (e.clientY - startClientY)));
+      setPan({ x: nextX, y: nextY });
+      return;
+    }
+
+    const { x, y } = getBoardPoint(e);
 
     if (drawingRef.current) {
       const id = drawingRef.current;
@@ -235,7 +274,6 @@ export default function MindMapView() {
           newH = clampedH;
         }
 
-        // ถ้าลากมุมของวงกลม ให้คงสัดส่วนวงกลม (ถ้าลากขอบด้านข้าง/บน/ล่าง ยืดเป็นวงรีได้)
         const isCorner = handle.length === 2;
         if (shapeType === 'circle' && isCorner) {
           const size = Math.max(newW, newH);
@@ -306,6 +344,8 @@ export default function MindMapView() {
     drawingRef.current = null;
     dragRef.current = null;
     resizeRef.current = null;
+    panRef.current = null;
+    setIsPanning(false);
   };
 
   // Node events
@@ -314,9 +354,9 @@ export default function MindMapView() {
     if (activeTool !== 'select' || editingId === node.id) return;
     e.stopPropagation();
     setSelectedId(node.id);
-    const { x, y } = getPoint(e);
+    const { x, y } = getBoardPoint(e);
     dragRef.current = { id: node.id, offsetX: x - node.x, offsetY: y - node.y, moved: false };
-    canvasRef.current.setPointerCapture(e.pointerId);
+    viewportRef.current.setPointerCapture(e.pointerId);
   };
 
   // เริ่มย่อ-ขยายเมื่อกดที่จุดดึง
@@ -325,7 +365,7 @@ export default function MindMapView() {
     e.preventDefault();
     pushHistory();
 
-    const { x, y } = getPoint(e);
+    const { x, y } = getBoardPoint(e);
     const nodeEl = e.currentTarget.closest('[data-node]');
     const rect = nodeEl?.getBoundingClientRect();
 
@@ -348,7 +388,7 @@ export default function MindMapView() {
       origFontSize: node.fontSize || 16,
     };
 
-    canvasRef.current.setPointerCapture(e.pointerId);
+    viewportRef.current.setPointerCapture(e.pointerId);
   };
 
   const updateText = (id, text) =>
@@ -419,20 +459,28 @@ export default function MindMapView() {
 
   const cursorClass =
     activeTool === 'select'
-      ? 'cursor-default'
+      ? isPanning
+        ? 'cursor-grabbing'
+        : 'cursor-grab'
       : activeTool === 'text'
       ? 'cursor-text'
       : 'cursor-crosshair';
 
   const currentToolObj = TOOLS.find((t) => t.id === activeTool) || TOOLS[0];
   const showColorPicker = activeTool === 'shape' || activeTool === 'draw';
+  const isPanned = pan.x !== 0 || pan.y !== 0;
 
   return (
     <div
-      className="flex-1 min-h-0 relative overflow-hidden bg-[#F4F8FF]"
+      ref={viewportRef}
+      onPointerDown={handleCanvasPointerDown}
+      onPointerMove={handleCanvasPointerMove}
+      onPointerUp={handleCanvasPointerUp}
+      className={`flex-1 min-h-0 relative overflow-hidden bg-[#F4F8FF] touch-none ${cursorClass}`}
       style={{
         backgroundImage: 'radial-gradient(#BFD7FF 1.5px, transparent 1.5px)',
         backgroundSize: '24px 24px',
+        backgroundPosition: `${pan.x}px ${pan.y}px`,
       }}
     >
       {/* แถบคำแนะนำการใช้งานด้านบน */}
@@ -444,13 +492,15 @@ export default function MindMapView() {
         <span>{currentToolObj.hint}</span>
       </div>
 
-      {/* พื้นที่ไวท์บอร์ด */}
+      {/* ผืนผ้าใบไวท์บอร์ดที่เลื่อนได้รอบทิศทาง */}
       <div
-        ref={canvasRef}
-        onPointerDown={handleCanvasPointerDown}
-        onPointerMove={handleCanvasPointerMove}
-        onPointerUp={handleCanvasPointerUp}
-        className={`absolute inset-0 touch-none ${cursorClass}`}
+        style={{
+          width: BOARD_WIDTH,
+          height: BOARD_HEIGHT,
+          left: pan.x,
+          top: pan.y,
+        }}
+        className="absolute will-change-[left,top]"
       >
         {/* เส้นที่วาดด้วยปากกา */}
         <svg className="absolute inset-0 w-full h-full pointer-events-none">
@@ -591,12 +641,13 @@ export default function MindMapView() {
         })}
       </div>
 
-      {/* แถบเครื่องมือลอยด้านซ้าย */}
+      {/* แถบเครื่องมือ: บนมือถืออยู่ด้านล่างแนวนอน | บนจอใหญ่ลอยด้านซ้ายแนวตั้ง */}
       <div
         data-toolbar
-        className="absolute left-4 sm:left-6 top-1/2 -translate-y-1/2 flex items-start gap-2.5 z-10"
+        className="absolute bottom-3 sm:bottom-auto left-1/2 sm:left-6 -translate-x-1/2 sm:translate-x-0 sm:top-1/2 sm:-translate-y-1/2 flex flex-col-reverse sm:flex-row items-center sm:items-start gap-2 sm:gap-2.5 z-20 w-max max-w-[calc(100%-1rem)]"
       >
-        <div className="bg-white/95 backdrop-blur-xs border border-slate-200/80 rounded-2xl p-2 flex flex-col items-center gap-1.5 shadow-md">
+        {/* แถบเครื่องมือหลัก */}
+        <div className="bg-white/95 backdrop-blur-xs border border-slate-200/80 rounded-2xl p-1 sm:p-2 flex flex-row sm:flex-col items-center gap-0.5 sm:gap-1.5 shadow-md">
           {TOOLS.map(({ id, icon: Icon, title }) => {
             const isActive = activeTool === id;
             return (
@@ -606,18 +657,18 @@ export default function MindMapView() {
                 title={title}
                 aria-label={title}
                 onClick={() => setActiveTool(id)}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition ${
+                className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition ${
                   isActive
                     ? 'bg-blue-600 text-white shadow-xs shadow-blue-600/25'
                     : 'text-slate-600 hover:bg-blue-50 hover:text-blue-600'
                 }`}
               >
-                <Icon className="w-5 h-5 stroke-[2]" />
+                <Icon className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
               </button>
             );
           })}
 
-          <div className="w-6 h-px bg-slate-200 my-1" />
+          <div className="w-px h-5 sm:w-6 sm:h-px bg-slate-200 mx-0.5 sm:mx-0 sm:my-1 shrink-0" />
 
           <button
             type="button"
@@ -625,9 +676,20 @@ export default function MindMapView() {
             aria-label="ย้อนกลับ"
             disabled={history.length === 0}
             onClick={handleUndo}
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition"
+            className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition"
           >
-            <Undo2 className="w-5 h-5" />
+            <Undo2 className="w-4 h-4 sm:w-5 sm:h-5" />
+          </button>
+
+          <button
+            type="button"
+            title="กลับไปจุดเริ่มต้น"
+            aria-label="กลับไปจุดเริ่มต้น"
+            disabled={!isPanned}
+            onClick={handleResetView}
+            className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 text-blue-600 hover:bg-blue-50 disabled:text-slate-400 disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition"
+          >
+            <LocateFixed className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
           <button
@@ -636,7 +698,7 @@ export default function MindMapView() {
             aria-label="ล้างกระดานทั้งหมด"
             disabled={nodes.length === 0 && strokes.length === 0}
             onClick={handleClear}
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition"
+            className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 text-slate-600 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
@@ -644,8 +706,7 @@ export default function MindMapView() {
 
         {/* แถบเลือกรูปทรง + เลือกสี */}
         {showColorPicker && (
-          <div className="bg-white/95 backdrop-blur-xs border border-slate-200/80 rounded-2xl p-2 flex flex-col items-center gap-2 shadow-md">
-            {/* ตัวเลือกรูปทรง (แสดงเฉพาะตอนเลือก Shape) */}
+          <div className="bg-white/95 backdrop-blur-xs border border-slate-200/80 rounded-2xl p-1.5 sm:p-2 flex flex-row sm:flex-col items-center gap-1.5 sm:gap-2 shadow-md">
             {activeTool === 'shape' && (
               <>
                 {SHAPE_TYPES.map(({ id, icon: Icon, title }) => (
@@ -655,7 +716,7 @@ export default function MindMapView() {
                     title={title}
                     aria-label={title}
                     onClick={() => setActiveShape(id)}
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition ${
+                    className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center cursor-pointer transition ${
                       activeShape === id
                         ? 'bg-blue-100 text-blue-600'
                         : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
@@ -664,18 +725,17 @@ export default function MindMapView() {
                     <Icon className="w-4 h-4 stroke-[2.2]" />
                   </button>
                 ))}
-                <div className="w-5 h-px bg-slate-200 my-0.5" />
+                <div className="w-px h-5 sm:w-5 sm:h-px bg-slate-200 mx-0.5 sm:mx-0 sm:my-0.5" />
               </>
             )}
 
-            {/* ตัวเลือกสี */}
             {COLORS.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => setActiveColor(c.id)}
                 aria-label={`เลือกสี ${c.id}`}
-                className={`w-6 h-6 rounded-full ${c.dot} cursor-pointer transition ${
+                className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full ${c.dot} cursor-pointer transition ${
                   activeColor === c.id
                     ? 'ring-2 ring-offset-2 ring-blue-500 scale-110'
                     : 'opacity-80 hover:opacity-100'
