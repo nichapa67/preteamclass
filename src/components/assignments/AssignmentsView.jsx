@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Users,
@@ -12,44 +12,60 @@ import {
 } from 'lucide-react';
 import TrelloBoardView from '../board/TrelloBoardView';
 import AssignmentActions from './AssignmentActions';
+import { listBoards, createBoard } from '../../lib/boardApi';
+
+// yyyy-mm-dd (จาก DB) -> dd/mm/yyyy (แสดงผล)
+function formatDateForDisplay(iso) {
+  if (!iso) return 'ไม่ระบุกำหนดส่ง';
+  const [year, month, day] = String(iso).slice(0, 10).split('-');
+  return `${day}/${month}/${year}`;
+}
+
+// แปลงแถวในตาราง boards ให้เป็นรูปแบบที่หน้านี้และ TrelloBoardView ใช้
+// หมายเหตุ: id ต้องเป็น external_key เพราะ TrelloBoardView ใช้ id นี้เปิดบอร์ดเดิมใน DB
+function boardToAssignment(row) {
+  return {
+    id: row.external_key,
+    dbId: row.id,
+    title: row.name,
+    subject: row.subject || '',
+    dueDate: formatDateForDisplay(row.due_date),
+    status: row.status || 'pending',
+    workType: row.work_type || 'group',
+    hasBoard: true,
+    files: Array.isArray(row.files) ? row.files : [],
+  };
+}
 
 export default function AssignmentsView() {
   const [activeTab, setActiveTab] = useState('pending');
   const [selectedBoardAssignment, setSelectedBoardAssignment] = useState(null);
   const [selectedRegularAssignment, setSelectedRegularAssignment] = useState(null);
 
-  const [pendingAssignments, setPendingAssignments] = useState([
-    {
-      id: 1,
-      title: 'Software Testing (Project Board)',
-      subject: 'รายวิชา: Software Engineering',
-      dueDate: '23/07/2026',
-      status: 'pending',
-      workType: 'group',
-      hasBoard: true,
-    },
-    {
-      id: 2,
-      title: 'แบบฝึกหัดบทที่ 4: ER Diagram',
-      subject: 'รายวิชา: Database Systems',
-      dueDate: '26/07/2026',
-      status: 'pending',
-      workType: 'individual',
-      hasBoard: false,
-    },
-  ]);
+  const [pendingAssignments, setPendingAssignments] = useState([]);
+  const [submittedAssignments, setSubmittedAssignments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
-  const [submittedAssignments] = useState([
-    {
-      id: 5,
-      title: 'Computer Network Lab 3',
-      subject: 'รายวิชา: Computer Networks',
-      dueDate: 'ส่งเมื่อ 20/07/2026',
-      status: 'submitted',
-      workType: 'group',
-      hasBoard: true,
-    },
-  ]);
+  // โหลดรายการงาน (บอร์ด) จากฐานข้อมูล
+  const loadAssignments = useCallback(async () => {
+    try {
+      setLoadError('');
+      const rows = await listBoards();
+      const items = rows.map(boardToAssignment);
+      setPendingAssignments(items.filter((i) => i.status !== 'submitted'));
+      setSubmittedAssignments(items.filter((i) => i.status === 'submitted'));
+    } catch (e) {
+      console.error(e);
+      setLoadError('โหลดรายการงานไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAssignments();
+  }, [loadAssignments]);
 
   const currentList = activeTab === 'pending' ? pendingAssignments : submittedAssignments;
 
@@ -64,30 +80,24 @@ export default function AssignmentsView() {
     }
   };
 
-  const handleCreateBoard = ({ linkedAssignmentId, title, subject, dueDate, workType, files }) => {
-    if (linkedAssignmentId) {
-      setPendingAssignments((prev) =>
-        prev.map((item) =>
-          item.id === linkedAssignmentId
-            ? { ...item, title, workType, hasBoard: true, files }
-            : item
-        )
-      );
-    } else {
-      setPendingAssignments((prev) => [
-        {
-          id: Date.now(),
-          title,
-          subject,
-          dueDate,
-          status: 'pending',
-          workType,
-          hasBoard: true,
-          files,
-        },
-        ...prev,
-      ]);
-    }
+  // บันทึกลงฐานข้อมูลก่อน สำเร็จแล้วค่อยแสดงในรายการ (ถ้าพลาดจะ throw ให้ฟอร์มแสดงข้อผิดพลาด)
+  const handleCreateBoard = async ({
+    linkedAssignmentId,
+    title,
+    subject,
+    dueDateIso,
+    workType,
+    files,
+  }) => {
+    const row = await createBoard({
+      name: title,
+      externalKey: linkedAssignmentId ? String(linkedAssignmentId) : crypto.randomUUID(),
+      subject,
+      dueDate: dueDateIso,
+      workType,
+      files,
+    });
+    setPendingAssignments((prev) => [boardToAssignment(row), ...prev]);
     setActiveTab('pending');
   };
 
@@ -179,8 +189,29 @@ export default function AssignmentsView() {
           </div>
 
           {/* รายการการ์ดงาน */}
+          {loadError && (
+            <div
+              role="alert"
+              className="px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center justify-between gap-3"
+            >
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  loadAssignments();
+                }}
+                className="font-semibold underline cursor-pointer shrink-0"
+              >
+                โหลดใหม่
+              </button>
+            </div>
+          )}
+
           <div className="space-y-3">
-            {currentList.length > 0 ? (
+            {loading ? (
+              <div className="py-16 text-center text-sm text-slate-500">กำลังโหลดรายการงาน...</div>
+            ) : currentList.length > 0 ? (
               currentList.map((item) => {
                 const isPending = activeTab === 'pending';
                 const isGroup = item.workType === 'group';

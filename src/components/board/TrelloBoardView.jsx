@@ -8,6 +8,7 @@ import { MEMBERS, PRIORITIES, formatDueDate } from '../../lib/boardConstants';
 import CardDetail from './CardDetail';
 import TimelineView from '../tools/TimelineView';
 import BoardGroupSidebar from './BoardGroupSidebar';
+import { useBoard } from '../../hooks/useBoard';
 import {
   ArrowLeft,
   Filter,
@@ -91,62 +92,23 @@ export default function TrelloBoardView({ assignment, onBack }) {
     setCollapsedCols((prev) => ({ ...prev, [colId]: !prev[colId] }));
   };
 
-  // ดึง id สมาชิกจาก MEMBERS เพื่อให้ซิงค์กับ boardConstants และแถบด้านซ้าย
-  const m0 = MEMBERS[0]?.id;
-  const m1 = MEMBERS[1]?.id || m0;
-  const m2 = MEMBERS[2]?.id || m1;
-
-  const [columns, setColumns] = useState([
-    {
-      id: 'todo',
-      title: 'สิ่งที่ต้องทำ',
-      cards: [
-        {
-          id: 't1',
-          title: 'ออกแบบ Test Case ระบบล็อกอิน',
-          priority: 'urgent',
-          dueDate: '2026-07-21',
-          assignees: m0 ? [m0] : [],
-        },
-        {
-          id: 't2',
-          title: 'เตรียมสไลด์นำเสนอ',
-          dueDate: '2026-07-23',
-          assignees: m2 ? [m2] : [],
-        },
-        {
-          id: 't3',
-          title: 'Test API การส่งงาน',
-          assignees: m1 ? [m1] : [],
-        },
-      ],
-    },
-    {
-      id: 'doing',
-      title: 'กำลังทำ',
-      cards: [
-        {
-          id: 'd1',
-          title: 'สรุปรายงานบทที่ 8',
-          priority: 'normal',
-          dueDate: '2026-07-22',
-          assignees: m1 ? [m1] : [],
-        },
-      ],
-    },
-    {
-      id: 'done',
-      title: 'เสร็จ',
-      cards: [
-        {
-          id: 'f1',
-          title: 'ออกแบบ Database',
-          dueDate: '2026-07-18',
-          assignees: m0 ? [m0] : [],
-        },
-      ],
-    },
-  ]);
+  // โหลดบอร์ดจาก Supabase (บอร์ดหนึ่งใบต่อหนึ่งงาน) แทนข้อมูลตัวอย่าง
+  const boardKey = String(assignment?.id ?? assignment?.title ?? 'default-board');
+  const boardDbName = assignment
+    ? String(assignment.title || '').replace('ชื่องาน : ', '') || 'Board'
+    : 'Software Testing';
+  const {
+    loading: boardLoading,
+    error: boardError,
+    clearError: clearBoardError,
+    reload: reloadBoard,
+    columns,
+    addColumn: dbAddColumn,
+    deleteColumn: dbDeleteColumn,
+    addCard: dbAddCard,
+    saveCard: dbSaveCard,
+    moveCard: dbMoveCard,
+  } = useBoard({ key: boardKey, name: boardDbName });
 
   // สมาชิกในกลุ่ม
   const [groupMembers, setGroupMembers] = useState([
@@ -204,11 +166,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
 
   const [addCardColumnId, setAddCardColumnId] = useState(null);
   const handleSubmitCard = (card) => {
-    setColumns((prev) =>
-      prev.map((col) =>
-        col.id === addCardColumnId ? { ...col, cards: [...col.cards, card] } : col
-      )
-    );
+    dbAddCard(addCardColumnId, card);
     setAddCardColumnId(null);
   };
 
@@ -217,13 +175,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
   const openCardData = openColumn?.cards.find((c) => c.id === openCard?.cardId);
 
   const handleSaveCard = (updated) => {
-    setColumns((prev) =>
-      prev.map((col) =>
-        col.id === openCard.columnId
-          ? { ...col, cards: col.cards.map((c) => (c.id === updated.id ? updated : c)) }
-          : col
-      )
-    );
+    dbSaveCard(openCard.columnId, updated);
     setOpenCard(null);
   };
 
@@ -233,7 +185,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
 
   // เช็กว่าการ์ดนี้ยังมีงานที่ต้องทำเสร็จก่อนมั้ย
   const getIncompleteBlockers = (cols, targetCardId) => {
-    const doneCol = cols.find((c) => c.id === 'done');
+    const doneCol = cols.find((c) => c.kind === 'done');
     const doneIds = new Set(doneCol ? doneCol.cards.map((c) => c.id) : []);
 
     const flatCards = cols.flatMap((c) => c.cards);
@@ -256,7 +208,8 @@ export default function TrelloBoardView({ assignment, onBack }) {
   };
 
   const moveCard = (fromColId, toColId, cardId, beforeCardId = null) => {
-    if (fromColId !== toColId && (toColId === 'doing' || toColId === 'done')) {
+    const toKind = columns.find((c) => c.id === toColId)?.kind;
+    if (fromColId !== toColId && (toKind === 'doing' || toKind === 'done')) {
       const blockers = getIncompleteBlockers(columns, cardId);
       if (blockers.length > 0) {
         showNotice({
@@ -269,22 +222,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
       }
     }
 
-    setColumns((prev) => {
-      const card = prev.find((c) => c.id === fromColId)?.cards.find((c) => c.id === cardId);
-      if (!card) return prev;
-      return prev
-        .map((col) =>
-          col.id === fromColId ? { ...col, cards: col.cards.filter((c) => c.id !== cardId) } : col
-        )
-        .map((col) => {
-          if (col.id !== toColId) return col;
-          const cards = [...col.cards];
-          const idx = beforeCardId ? cards.findIndex((c) => c.id === beforeCardId) : -1;
-          if (idx === -1) cards.push(card);
-          else cards.splice(idx, 0, card);
-          return { ...col, cards };
-        });
-    });
+    dbMoveCard(fromColId, toColId, cardId, beforeCardId);
   };
 
   const endDrag = () => {
@@ -312,7 +250,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
   const handleAddList = () => {
     const title = newListTitle.trim();
     if (!title) return;
-    setColumns((prev) => [...prev, { id: `col-${Date.now()}`, title, cards: [] }]);
+    dbAddColumn(title);
     setNewListTitle('');
     requestAnimationFrame(() => {
       const el = boardScrollRef.current;
@@ -328,7 +266,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
 
   const handleConfirmDeleteList = () => {
     if (!deleteListTarget) return;
-    setColumns((prev) => prev.filter((col) => col.id !== deleteListTarget.id));
+    dbDeleteColumn(deleteListTarget.id);
     setCollapsedCols((prev) => {
       const next = { ...prev };
       delete next[deleteListTarget.id];
@@ -388,6 +326,14 @@ export default function TrelloBoardView({ assignment, onBack }) {
   const allCards = columns.flatMap((col) =>
     col.cards.map((c) => ({ ...c, columnId: col.id, columnTitle: col.title }))
   );
+
+  if (boardLoading) {
+    return (
+      <div className="w-full h-full flex items-center justify-center bg-[#F8FBFF] text-sm text-slate-500">
+        กำลังโหลดบอร์ด...
+      </div>
+    );
+  }
 
   return (
     <div className="w-full h-full min-h-0 bg-[#F8FBFF] font-sans select-none flex flex-col relative overflow-hidden">
@@ -515,6 +461,23 @@ export default function TrelloBoardView({ assignment, onBack }) {
         </div>
       </div>
 
+      {boardError && (
+        <div
+          role="alert"
+          className="shrink-0 px-4 py-2.5 bg-rose-50 border-b border-rose-200 text-rose-700 text-xs sm:text-sm flex items-center justify-between gap-3"
+        >
+          <span>{boardError}</span>
+          <span className="flex items-center gap-3 shrink-0">
+            <button type="button" onClick={reloadBoard} className="font-semibold underline cursor-pointer">
+              โหลดใหม่
+            </button>
+            <button type="button" onClick={clearBoardError} className="font-semibold cursor-pointer" aria-label="ปิด">
+              ✕
+            </button>
+          </span>
+        </div>
+      )}
+
       {/* BODY */}
       {currentView === 'ปฏิทิน' ? (
         <CalendarView />
@@ -551,7 +514,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
             <div className="w-full md:w-max md:min-w-full md:h-full p-3 sm:p-4">
               <div className="flex flex-col md:flex-row gap-3 md:gap-4 items-stretch md:items-start md:h-full">
                 {columns.map((col) => {
-                  const isCollapsed = Boolean(collapsedCols[col.id]);
+                  const isCollapsed = Boolean(collapsedCols[col.id] ?? collapsedCols[col.kind]);
                   const visibleCards = col.cards.filter(matchesFilter);
                   return (
                     <div

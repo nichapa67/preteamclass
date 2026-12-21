@@ -32,6 +32,8 @@ export default function AssignmentActions({
   const [dueDate, setDueDate] = useState('');
   const [workType, setWorkType] = useState('group'); // 'individual' | 'group'
   const [files, setFiles] = useState(['ไฟล์งานที่ 1.pdf']);
+  const [saving, setSaving] = useState(false);
+  const [createError, setCreateError] = useState('');
   const fileInputRef = useRef(null);
   const isLinked = Boolean(linkedAssignmentId);
 
@@ -54,6 +56,7 @@ export default function AssignmentActions({
 
   const closeCreateModal = () => {
     setIsCreateModalOpen(false);
+    setCreateError('');
     setLinkedAssignmentId('');
     setTitle('');
     setDueDate('');
@@ -81,19 +84,34 @@ export default function AssignmentActions({
     setIsJoinModalOpen(false);
   };
 
-  const handleCreateSubmit = (e) => {
+  const handleCreateSubmit = async (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || saving) return;
 
-    onCreateBoard?.({
-      linkedAssignmentId: linkedAssignmentId ? Number(linkedAssignmentId) : null,
-      title: title.trim(),
-      subject: workType === 'group' ? 'รายวิชา: งานกลุ่มที่สร้างเอง' : 'รายวิชา: งานเดี่ยวที่สร้างเอง',
-      dueDate: dueDate ? formatToDDMMYYYY(dueDate) : 'ไม่ระบุกำหนดส่ง',
-      workType,
-      files,
-    });
-    closeCreateModal();
+    setSaving(true);
+    setCreateError('');
+    try {
+      // รอให้บันทึกลงฐานข้อมูลสำเร็จก่อน จึงปิดฟอร์ม (ถ้าพลาดจะคงข้อมูลที่กรอกไว้)
+      await onCreateBoard?.({
+        linkedAssignmentId: linkedAssignmentId || null,
+        title: title.trim(),
+        subject: null, // ยังไม่มีช่องเลือกวิชาในฟอร์ม จึงไม่ระบุ (ประเภทงานเก็บแยกใน workType)
+        dueDate: dueDate ? formatToDDMMYYYY(dueDate) : 'ไม่ระบุกำหนดส่ง',
+        dueDateIso: dueDate || null, // yyyy-mm-dd หรือ null สำหรับบันทึกลง DB
+        workType,
+        files,
+      });
+      closeCreateModal();
+    } catch (err) {
+      console.error(err);
+      setCreateError(
+        err?.code === '23505'
+          ? 'บอร์ดนี้ถูกสร้างไว้แล้ว'
+          : 'สร้างบอร์ดไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleFileChange = (e) => {
@@ -403,6 +421,15 @@ export default function AssignmentActions({
                   </div>
                 </div>
 
+                {createError && (
+                  <div
+                    role="alert"
+                    className="mx-6 mb-4 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm"
+                  >
+                    {createError}
+                  </div>
+                )}
+
                 <div className="px-6 py-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end gap-2.5">
                   <button
                     type="button"
@@ -413,10 +440,10 @@ export default function AssignmentActions({
                   </button>
                   <button
                     type="submit"
-                    disabled={!title.trim()}
+                    disabled={!title.trim() || saving}
                     className="h-10 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs shadow-blue-600/20 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
-                    สร้างบอร์ด
+                    {saving ? 'กำลังบันทึก...' : 'สร้างบอร์ด'}
                   </button>
                 </div>
               </form>

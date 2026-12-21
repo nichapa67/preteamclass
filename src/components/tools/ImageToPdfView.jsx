@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { jsPDF } from 'jspdf';
+import { convertDocxToImages, convertPptxToImages } from '../../lib/officeToImages';
 import {
   PlusCircle,
   RotateCcw,
@@ -19,6 +20,8 @@ import {
   GripVertical,
   Loader2,
   ArrowLeft,
+  AlertTriangle,
+  CheckCircle2,
 } from 'lucide-react';
 
 const PAPER_SIZES = [
@@ -101,6 +104,12 @@ export default function ImageToPdfView({ onDone, onBack }) {
   const [downloadCopy, setDownloadCopy] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
 
+  const [isImporting, setIsImporting] = useState(false);
+
+  // Popup แจ้งเตือนแทน alert()
+  const [notice, setNotice] = useState(null); // { type: 'success' | 'warning', title, message, items?: string[] }
+  const showNotice = (payload) => setNotice(payload);
+
   // ปิดเมนู dropdown เมื่อคลิกพื้นที่ว่าง
   useEffect(() => {
     const closeMenus = () => {
@@ -119,39 +128,95 @@ export default function ImageToPdfView({ onDone, onBack }) {
   const cardAspectClass =
     orientation === 'portrait' ? currentPaper.aspectPortrait : currentPaper.aspectLandscape;
 
-  // เปิดหน้าต่างเลือกไฟล์รูป
+  // เปิดหน้าต่างเลือกไฟล์รูป / เอกสาร
   const triggerImageUpload = (insertAt = null) => {
     insertIndexRef.current = insertAt;
     fileInputRef.current?.click();
   };
 
   const addImageFiles = async (fileList, insertAt = null) => {
-    const imageFiles = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
-    if (imageFiles.length === 0) return;
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
 
-    const newPages = await Promise.all(
-      imageFiles.map(async (file) => {
-        const src = await readFileAsDataUrl(file);
-        nextIdRef.current += 1;
-        return {
-          id: `pg-${nextIdRef.current}`,
-          type: 'image',
-          name: file.name,
-          src,
-          rotation: 0,
-          selected: false,
-        };
-      })
-    );
+    setIsImporting(true);
+    try {
+      const newPages = [];
+      const unsupportedNames = [];
 
-    setPages((prev) => {
-      if (insertAt === null || insertAt < 0 || insertAt > prev.length) {
-        return [...prev, ...newPages];
+      for (const file of files) {
+        const lowerName = file.name.toLowerCase();
+
+        if (file.type.startsWith('image/')) {
+          const src = await readFileAsDataUrl(file);
+          nextIdRef.current += 1;
+          newPages.push({
+            id: `pg-${nextIdRef.current}`,
+            type: 'image',
+            name: file.name,
+            src,
+            rotation: 0,
+            selected: false,
+          });
+        } else if (lowerName.endsWith('.docx')) {
+          const converted = await convertDocxToImages(file);
+          for (const item of converted) {
+            nextIdRef.current += 1;
+            newPages.push({
+              id: `pg-${nextIdRef.current}`,
+              type: 'image',
+              name: item.name,
+              src: item.src,
+              rotation: 0,
+              selected: false,
+            });
+          }
+        } else if (lowerName.endsWith('.pptx')) {
+          const converted = await convertPptxToImages(file);
+          for (const item of converted) {
+            nextIdRef.current += 1;
+            newPages.push({
+              id: `pg-${nextIdRef.current}`,
+              type: 'image',
+              name: item.name,
+              src: item.src,
+              rotation: 0,
+              selected: false,
+            });
+          }
+        } else {
+          unsupportedNames.push(file.name);
+        }
       }
-      const next = [...prev];
-      next.splice(insertAt, 0, ...newPages);
-      return next;
-    });
+
+      if (newPages.length > 0) {
+        setPages((prev) => {
+          if (insertAt === null || insertAt < 0 || insertAt > prev.length) {
+            return [...prev, ...newPages];
+          }
+          const next = [...prev];
+          next.splice(insertAt, 0, ...newPages);
+          return next;
+        });
+      }
+
+      if (unsupportedNames.length > 0) {
+        showNotice({
+          type: 'warning',
+          title: newPages.length > 0 ? 'ข้ามบางไฟล์ที่ไม่รองรับ' : 'ไม่รองรับไฟล์ที่เลือก',
+          message: 'รองรับเฉพาะไฟล์รูปภาพ, .docx และ .pptx เท่านั้น ไฟล์ต่อไปนี้ถูกข้าม:',
+          items: unsupportedNames,
+        });
+      }
+    } catch (err) {
+      console.error('Import file failed:', err);
+      showNotice({
+        type: 'warning',
+        title: 'ไม่สามารถอ่านไฟล์เอกสารนี้ได้',
+        message: 'กรุณาตรวจสอบว่าเป็นไฟล์ .docx หรือ .pptx ที่สมบูรณ์และไม่ติดรหัสผ่าน',
+      });
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   const handleFileInputChange = async (e) => {
@@ -247,7 +312,7 @@ export default function ImageToPdfView({ onDone, onBack }) {
     setDragOverPageId(null);
   };
 
-  // ลากไฟล์รูปภาพจากเครื่องมาวางในพื้นที่งาน
+  // ลากไฟล์รูปภาพ / เอกสารจากเครื่องมาวางในพื้นที่งาน
   const handleWorkspaceDragOver = (e) => {
     if (dragPageId) return;
     if (e.dataTransfer.types?.includes('Files')) {
@@ -309,6 +374,13 @@ export default function ImageToPdfView({ onDone, onBack }) {
 
       setShowNameModal(false);
       onDone?.(cleanName, pdfFile);
+    } catch (err) {
+      console.error('Export PDF failed:', err);
+      showNotice({
+        type: 'warning',
+        title: 'สร้างไฟล์ PDF ไม่สำเร็จ',
+        message: 'เกิดข้อผิดพลาดระหว่างสร้างไฟล์ PDF กรุณาลองใหม่อีกครั้ง',
+      });
     } finally {
       setIsExporting(false);
     }
@@ -316,11 +388,11 @@ export default function ImageToPdfView({ onDone, onBack }) {
 
   return (
     <div className="w-full h-full min-h-dvh bg-[#F8FBFF] flex flex-col font-sans select-none relative">
-      {/* INPUT ซ่อนสำหรับเลือกไฟล์รูป */}
+      {/* INPUT ซ่อนสำหรับเลือกไฟล์รูป / docx / pptx */}
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,.docx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
         multiple
         hidden
         onChange={handleFileInputChange}
@@ -342,7 +414,7 @@ export default function ImageToPdfView({ onDone, onBack }) {
             </button>
           )}
 
-          {/* ปุ่มเพิ่มรูป / หน้าว่าง */}
+          {/* ปุ่มเพิ่มรูป / docx / pptx / หน้าว่าง */}
           <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
@@ -355,7 +427,7 @@ export default function ImageToPdfView({ onDone, onBack }) {
             </button>
 
             {openMenu === 'add' && (
-              <div className="absolute left-0 mt-2 w-48 bg-white rounded-xl shadow-xl py-1.5 z-40 border border-slate-200/80 overflow-hidden">
+              <div className="absolute left-0 mt-2 w-56 bg-white rounded-xl shadow-xl py-1.5 z-40 border border-slate-200/80 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => {
@@ -364,8 +436,8 @@ export default function ImageToPdfView({ onDone, onBack }) {
                   }}
                   className="w-full text-left px-3.5 py-2 text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 cursor-pointer transition"
                 >
-                  <ImagePlus className="w-4 h-4 text-blue-600" />
-                  <span>เพิ่มรูปภาพ</span>
+                  <ImagePlus className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>เพิ่มรูปภาพ / docx / pptx</span>
                 </button>
                 <button
                   type="button"
@@ -375,7 +447,7 @@ export default function ImageToPdfView({ onDone, onBack }) {
                   }}
                   className="w-full text-left px-3.5 py-2 text-sm text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 cursor-pointer transition"
                 >
-                  <FilePlus2 className="w-4 h-4 text-slate-500" />
+                  <FilePlus2 className="w-4 h-4 text-slate-500 shrink-0" />
                   <span>เพิ่มหน้าว่าง</span>
                 </button>
               </div>
@@ -537,7 +609,7 @@ export default function ImageToPdfView({ onDone, onBack }) {
             </label>
 
             <p className="text-xs text-slate-400 m-0">
-              ลากการ์ดเพื่อสลับลำดับหน้า หรือลากไฟล์รูปภาพมาวางในกรอบนี้ได้ทันที
+              ลากการ์ดเพื่อสลับลำดับหน้า หรือลากไฟล์รูปภาพ, docx, pptx มาวางในกรอบนี้ได้ทันที
             </p>
           </div>
 
@@ -553,12 +625,12 @@ export default function ImageToPdfView({ onDone, onBack }) {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900 m-0">
-                    เพิ่มรูปภาพเพื่อแปลงเป็น PDF
+                    เพิ่มรูปภาพ / docx / pptx
                   </h3>
                   <p className="text-xs sm:text-sm text-slate-500 mt-1 m-0 leading-relaxed">
-                    คลิกเพื่อเลือกไฟล์ หรือลากรูปภาพ
+                    คลิกเพื่อเลือกไฟล์ หรือลากไฟล์
                     <br />
-                    (JPG, PNG, WebP, SVG)
+                    (JPG, PNG, WebP, docx, pptx)
                     <br />
                     มาวางที่นี่
                   </p>
@@ -566,7 +638,7 @@ export default function ImageToPdfView({ onDone, onBack }) {
                 <div className="flex items-stretch sm:items-center justify-center gap-2 mt-2">
                   <span className="min-h-10 sm:h-9 px-4 rounded-xl bg-blue-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs shadow-blue-600/20">
                     <Plus className="w-4 h-4 shrink-0" />
-                    <span>เลือกไฟล์รูปภาพ</span>
+                    <span>เลือกไฟล์</span>
                   </span>
                   <button
                     type="button"
@@ -725,7 +797,7 @@ export default function ImageToPdfView({ onDone, onBack }) {
                     </button>
 
                     {insertPopupIdx === index && (
-                      <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-40 bg-white rounded-xl shadow-xl py-1.5 z-30 border border-slate-200/80 overflow-hidden">
+                      <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-48 bg-white rounded-xl shadow-xl py-1.5 z-30 border border-slate-200/80 overflow-hidden">
                         <button
                           type="button"
                           onClick={() => {
@@ -734,8 +806,8 @@ export default function ImageToPdfView({ onDone, onBack }) {
                           }}
                           className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2 cursor-pointer"
                         >
-                          <ImagePlus className="w-3.5 h-3.5 text-blue-600" />
-                          <span>แทรกรูปภาพ</span>
+                          <ImagePlus className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                          <span>แทรกรูป / docx / pptx</span>
                         </button>
                         <button
                           type="button"
@@ -745,7 +817,7 @@ export default function ImageToPdfView({ onDone, onBack }) {
                           }}
                           className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2 cursor-pointer"
                         >
-                          <FilePlus2 className="w-3.5 h-3.5 text-slate-500" />
+                          <FilePlus2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                           <span>แทรกหน้าว่าง</span>
                         </button>
                       </div>
@@ -754,7 +826,7 @@ export default function ImageToPdfView({ onDone, onBack }) {
                 </div>
               ))}
 
-              {/* การ์ดเพิ่มไฟล์รูปภาพต่อท้าย */}
+              {/* การ์ดเพิ่มไฟล์ต่อท้าย */}
               <button
                 type="button"
                 onClick={() => triggerImageUpload()}
@@ -769,8 +841,8 @@ export default function ImageToPdfView({ onDone, onBack }) {
                     <ImagePlus className="w-5 h-5 text-blue-600" />
                   </div>
                   <div className="text-center">
-                    <p className="text-xs font-bold text-blue-700 m-0">เพิ่มไฟล์รูปภาพ</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5 m-0">JPG, PNG, WebP</p>
+                    <p className="text-xs font-bold text-blue-700 m-0">เพิ่มไฟล์ / รูปภาพ</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5 m-0">รูปภาพ, docx, pptx</p>
                   </div>
                 </div>
               </button>
@@ -910,6 +982,84 @@ export default function ImageToPdfView({ onDone, onBack }) {
                       <span>แปลงและบันทึก</span>
                     </>
                   )}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* สถานะกำลังแปลงไฟล์เอกสาร */}
+      {isImporting &&
+        createPortal(
+          <div className="fixed inset-0 z-[110] bg-slate-900/30 backdrop-blur-[1px] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 px-6 py-4 flex items-center gap-3">
+              <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
+              <span className="text-sm font-semibold text-slate-800">
+                กำลังแปลงไฟล์เอกสารเป็นหน้า...
+              </span>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* NOTICE POPUP MODAL */}
+      {notice &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120] bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => setNotice(null)}
+          >
+            <div
+              className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-6 space-y-3">
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center mx-auto ${
+                    notice.type === 'success'
+                      ? 'bg-emerald-50 text-emerald-600'
+                      : 'bg-amber-50 text-amber-600'
+                  }`}
+                >
+                  {notice.type === 'success' ? (
+                    <CheckCircle2 className="w-5 h-5" />
+                  ) : (
+                    <AlertTriangle className="w-5 h-5" />
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 text-center m-0">
+                    {notice.title}
+                  </h3>
+                  <p className="text-left text-sm text-slate-500 mt-1.5 m-0 leading-relaxed">
+                    {notice.message}
+                  </p>
+                </div>
+
+                {notice.items?.length > 0 && (
+                  <ul className="text-left text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-1.5 m-0 list-disc list-inside max-h-36 overflow-y-auto">
+                    {notice.items.map((item, idx) => (
+                      <li key={`${item}-${idx}`} className="font-medium break-words">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="px-6 py-3.5 bg-slate-50/70 border-t border-slate-100 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  className={`h-9 px-6 rounded-xl text-white text-sm font-semibold shadow-xs transition cursor-pointer ${
+                    notice.type === 'success'
+                      ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
+                      : 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/20'
+                  }`}
+                >
+                  ตกลง
                 </button>
               </div>
             </div>
