@@ -6,6 +6,7 @@ import MindMapView from '../tools/MindMapView';
 import AddCard from './AddCard';
 import { MEMBERS, PRIORITIES, formatDueDate } from '../../lib/boardConstants';
 import CardDetail from './CardDetail';
+import TimelineView from '../tools/TimelineView';
 import BoardGroupSidebar from './BoardGroupSidebar';
 import {
   ArrowLeft,
@@ -27,10 +28,12 @@ import {
   Upload,
   AlertTriangle, 
   CheckCircle2,
+  GanttChart,
 } from 'lucide-react';
 
 const VIEW_OPTIONS = [
   { key: 'กระดาน', label: 'กระดาน', icon: LayoutGrid },
+  { key: 'ไทม์ไลน์', label: 'ไทม์ไลน์', icon: GanttChart },
   { key: 'ปฏิทิน', label: 'ปฏิทิน', icon: Calendar },
   { key: 'แผนที่ความคิด', label: 'แผนที่ความคิด', icon: GitBranch },
 ];
@@ -517,6 +520,11 @@ export default function TrelloBoardView({ assignment, onBack }) {
         <CalendarView />
       ) : currentView === 'แผนที่ความคิด' ? (
         <MindMapView />
+      ) : currentView === 'ไทม์ไลน์' ? (
+        <TimelineView
+          columns={columns}
+          onCardClick={(columnId, cardId) => setOpenCard({ columnId, cardId })}
+        />
       ) : (
         <div className="flex-1 min-h-0 p-3 sm:p-4 flex flex-col md:flex-row gap-3 md:gap-4 overflow-hidden">
           {/* เมนูกลุ่ม + ความคืบหน้าสมาชิก */}
