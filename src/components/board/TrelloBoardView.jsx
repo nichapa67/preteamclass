@@ -25,10 +25,12 @@ import {
   FileText,
   Check,
   Upload,
+  AlertTriangle, 
+  CheckCircle2,
 } from 'lucide-react';
 
 const VIEW_OPTIONS = [
-  { key: 'แผนผังงาน', label: 'แผนผังงาน', icon: LayoutGrid },
+  { key: 'กระดาน', label: 'กระดาน', icon: LayoutGrid },
   { key: 'ปฏิทิน', label: 'ปฏิทิน', icon: Calendar },
   { key: 'แผนที่ความคิด', label: 'แผนที่ความคิด', icon: GitBranch },
 ];
@@ -155,7 +157,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isViewDropdownOpen, setIsViewDropdownOpen] = useState(false);
-  const [currentView, setCurrentView] = useState('แผนผังงาน');
+  const [currentView, setCurrentView] = useState('กระดาน');
 
   const [filters, setFilters] = useState({
     members: [],
@@ -226,8 +228,44 @@ export default function TrelloBoardView({ assignment, onBack }) {
   const [dragging, setDragging] = useState(null);
   const [dragOver, setDragOver] = useState(null);
 
+  // เช็กว่าการ์ดนี้ยังมีงานที่ต้องทำเสร็จก่อนมั้ย
+  const getIncompleteBlockers = (cols, targetCardId) => {
+    const doneCol = cols.find((c) => c.id === 'done');
+    const doneIds = new Set(doneCol ? doneCol.cards.map((c) => c.id) : []);
+
+    const flatCards = cols.flatMap((c) => c.cards);
+    const targetCard = flatCards.find((c) => c.id === targetCardId);
+    if (!targetCard) return [];
+
+    const blockerIds = new Set(targetCard.dependencies?.blockedBy || []);
+
+    // กรณีตั้งค่าจากอีกฝั่งว่า "ทำต่อจากนี้ (blocks)" มายังการ์ดนี้
+    flatCards.forEach((c) => {
+      if (c.dependencies?.blocks?.includes(targetCardId)) {
+        blockerIds.add(c.id);
+      }
+    });
+
+    return Array.from(blockerIds)
+      .filter((id) => !doneIds.has(id))
+      .map((id) => flatCards.find((c) => c.id === id))
+      .filter(Boolean);
+  };
+
   const moveCard = (fromColId, toColId, cardId, beforeCardId = null) => {
-    if (cardId === beforeCardId) return;
+    if (fromColId !== toColId && (toColId === 'doing' || toColId === 'done')) {
+      const blockers = getIncompleteBlockers(columns, cardId);
+      if (blockers.length > 0) {
+        showNotice({
+          type: 'warning',
+          title: 'ยังไม่สามารถย้ายการ์ดนี้ได้',
+          message: 'เนื่องจากมีงานที่ต้องทำให้เสร็จก่อน:',
+          items: blockers.map((b) => b.title),
+        });
+        return;
+      }
+    }
+
     setColumns((prev) => {
       const card = prev.find((c) => c.id === fromColId)?.cards.find((c) => c.id === cardId);
       if (!card) return prev;
@@ -279,6 +317,25 @@ export default function TrelloBoardView({ assignment, onBack }) {
     });
   };
 
+  // ลบลิสต์รายการ
+  const [deleteListTarget, setDeleteListTarget] = useState(null);
+
+  const [notice, setNotice] = useState(null);
+  const showNotice = (payload) => setNotice(payload);
+
+  const handleConfirmDeleteList = () => {
+    if (!deleteListTarget) return;
+    setColumns((prev) => prev.filter((col) => col.id !== deleteListTarget.id));
+    setCollapsedCols((prev) => {
+      const next = { ...prev };
+      delete next[deleteListTarget.id];
+      return next;
+    });
+    if (openCard?.columnId === deleteListTarget.id) setOpenCard(null);
+    if (addCardColumnId === deleteListTarget.id) setAddCardColumnId(null);
+    setDeleteListTarget(null);
+  };
+
   const handleGroupFileChange = (e) => {
     const selected = Array.from(e.target.files || []).map((f) => f.name);
     if (selected.length > 0) {
@@ -324,6 +381,10 @@ export default function TrelloBoardView({ assignment, onBack }) {
 
   const activeViewObj = VIEW_OPTIONS.find((v) => v.key === currentView) || VIEW_OPTIONS[0];
   const ActiveViewIcon = activeViewObj.icon;
+
+  const allCards = columns.flatMap((col) =>
+    col.cards.map((c) => ({ ...c, columnId: col.id, columnTitle: col.title }))
+  );
 
   return (
     <div className="w-full h-full min-h-0 bg-[#F8FBFF] font-sans select-none flex flex-col relative overflow-hidden">
@@ -466,7 +527,12 @@ export default function TrelloBoardView({ assignment, onBack }) {
             dueDate={groupDueDate ? formatToDDMMYYYY(groupDueDate) : ''}
             onOpenGroupInfo={() => setIsGroupModalOpen(true)}
             onAttachFile={(newFiles) => setFiles((prev) => [...prev, ...newFiles])}
-            onSubmitWork={() => alert('ส่งงานเรียบร้อยแล้ว!')}
+            onSubmitWork={() =>
+              showNotice({
+                type: 'success',
+                title: 'ส่งงานเรียบร้อยแล้ว',
+                message: `ส่งงาน "${boardTitle}" เข้าสู่ระบบสำเร็จแล้ว`,
+              })}
           />
 
           {/* BOARD AREA */}
@@ -510,21 +576,36 @@ export default function TrelloBoardView({ assignment, onBack }) {
                           </span>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleColumn(col.id);
-                          }}
-                          className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
-                          aria-label={isCollapsed ? 'ขยายลิสต์' : 'พับลิสต์'}
-                        >
-                          {isCollapsed ? (
-                            <ChevronUp className="w-4 h-4" />
-                          ) : (
-                            <ChevronDown className="w-4 h-4" />
-                          )}
-                        </button>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteListTarget(col);
+                            }}
+                            className="w-7 h-7 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition cursor-pointer shrink-0"
+                            title="ลบลิสต์รายการ"
+                            aria-label="ลบลิสต์รายการ"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleColumn(col.id);
+                            }}
+                            className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
+                            aria-label={isCollapsed ? 'ขยายลิสต์' : 'พับลิสต์'}
+                          >
+                            {isCollapsed ? (
+                              <ChevronUp className="w-4 h-4" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
                       </div>
 
                       {/* รายการการ์ด */}
@@ -571,7 +652,11 @@ export default function TrelloBoardView({ assignment, onBack }) {
                                   {(card.priority ||
                                     card.dueDate ||
                                     card.assignees?.length > 0 ||
-                                    card.subtasks?.length > 0) && (
+                                    card.subtasks?.length > 0 ||
+                                    (card.dependencies?.blockedBy?.length || 0) +
+                                      (card.dependencies?.blocks?.length || 0) +
+                                      (card.dependencies?.related?.length || 0) >
+                                      0) && (
                                     <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
                                       {card.priority && (
                                         <span
@@ -596,6 +681,18 @@ export default function TrelloBoardView({ assignment, onBack }) {
                                           {card.subtasks.length}
                                         </span>
                                       )}
+                                      {(() => {
+                                        const depCount =
+                                          (card.dependencies?.blockedBy?.length || 0) +
+                                          (card.dependencies?.blocks?.length || 0) +
+                                          (card.dependencies?.related?.length || 0);
+                                        return depCount > 0 ? (
+                                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-[11px] font-medium">
+                                            <Link2 className="w-3 h-3" />
+                                            {depCount} เชื่อมโยง
+                                          </span>
+                                        ) : null;
+                                      })()}
                                       {card.assignees?.map((id) => {
                                         const m = MEMBERS.find((x) => x.id === id);
                                         return m ? (
@@ -685,6 +782,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
       {addCardColumnId && (
         <AddCard
           columnTitle={columns.find((c) => c.id === addCardColumnId)?.title}
+          allCards={allCards}
           onCancel={() => setAddCardColumnId(null)}
           onSubmit={handleSubmitCard}
         />
@@ -694,6 +792,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
         <CardDetail
           columnTitle={openColumn.title}
           card={openCardData}
+          allCards={allCards}
           onCancel={() => setOpenCard(null)}
           onSave={handleSaveCard}
         />
@@ -1058,6 +1157,128 @@ export default function TrelloBoardView({ assignment, onBack }) {
                   className="h-10 px-5 bg-blue-600 hover:bg-blue-700 rounded-xl text-white text-sm font-semibold cursor-pointer transition shadow-xs shadow-blue-600/20"
                 >
                   เสร็จสิ้น
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* DELETE LIST CONFIRM MODAL */}
+      {deleteListTarget &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => setDeleteListTarget(null)}
+          >
+            <div
+              className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-6 text-center space-y-3">
+                <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 m-0">
+                    ยืนยันการลบลิสต์?
+                  </h3>
+                  <p className="text-sm text-slate-500 mt-1 m-0 leading-relaxed">
+                    คุณต้องการลบลิสต์{' '}
+                    <span className="font-semibold text-slate-800">
+                      "{deleteListTarget.title}"
+                    </span>
+                    {deleteListTarget.cards.length > 0 && (
+                      <>
+                        {' '}พร้อมการ์ดงานทั้งหมด{' '}
+                        <span className="font-semibold text-rose-600">
+                          {deleteListTarget.cards.length} ใบ
+                        </span>
+                      </>
+                    )}{' '}
+                    หรือไม่?
+                  </p>
+                </div>
+              </div>
+
+              <div className="px-6 py-3.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDeleteListTarget(null)}
+                  className="h-9 px-4 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200/60 transition cursor-pointer"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeleteList}
+                  className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-xs shadow-rose-600/20 transition cursor-pointer"
+                >
+                  ลบลิสต์
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+        {/* NOTICE POPUP MODAL */}
+      {notice &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120] bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => setNotice(null)}
+          >
+            <div
+              className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-6 text-center space-y-3">
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center mx-auto ${
+                    notice.type === 'success'
+                      ? 'bg-emerald-50 text-emerald-600'
+                      : 'bg-amber-50 text-amber-600'
+                  }`}
+                >
+                  {notice.type === 'success' ? (
+                    <CheckCircle2 className="w-5 h-5" />
+                  ) : (
+                    <AlertTriangle className="w-5 h-5" />
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 m-0">
+                    {notice.title}
+                  </h3>
+                  <p className="text-left text-sm text-slate-500 mt-1 m-0 leading-relaxed">
+                    {notice.message}
+                  </p>
+                </div>
+
+                {notice.items?.length > 0 && (
+                  <ul className="text-left text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-1.5 m-0 list-disc list-inside">
+                    {notice.items.map((item, idx) => (
+                      <li key={`${item}-${idx}`} className="font-medium">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="px-6 py-3.5 bg-slate-50/70 border-t border-slate-100 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  className={`h-9 px-6 rounded-xl text-white text-sm font-semibold shadow-xs transition cursor-pointer ${
+                    notice.type === 'success'
+                      ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
+                      : 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/20'
+                  }`}
+                >
+                  ตกลง
                 </button>
               </div>
             </div>

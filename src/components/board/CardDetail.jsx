@@ -12,18 +12,21 @@ import {
   ListChecks,
   MessageSquare,
   Send,
+  Link2,
 } from 'lucide-react';
 import { DatesDialog } from './AddCard';
-import { MEMBERS, PRIORITIES, formatDueDate } from '../../lib/boardConstants';
+import DependenciesPanel, { DependenciesSummary } from './DependenciesPanel';
+import { MEMBERS, PRIORITIES, formatDueDate, EMPTY_DEPENDENCIES, countDependencies, } from '../../lib/boardConstants';
 import { toKey } from '../../lib/Date';
 
 const CHIPS = [
   { id: 'due', label: 'วันกำหนดส่ง', icon: Calendar },
   { id: 'priority', label: 'ความสำคัญของงาน', icon: Flag },
   { id: 'assignees', label: 'ผู้รับผิดชอบ', icon: Users },
+  { id: 'dependencies', label: 'ลำดับงาน', icon: Link2 },
 ];
 
-// ผู้รับผิดชอบของงานย่อย 
+// ผู้รับผิดชอบของงานย่อย
 const getOwners = (s) => s.assignees ?? (s.assignee ? [s.assignee] : []);
 
 const findMember = (id) => MEMBERS.find((m) => m.id === id);
@@ -121,7 +124,7 @@ function MembersDialog({ members, selected, onClose, onSave }) {
 }
 
 /* หน้ารายละเอียดงานที่สร้างแล้ว */
-export default function CardDetail({ columnTitle, card, onCancel, onSave }) {
+export default function CardDetail({ columnTitle, card, allCards = [], onCancel, onSave }) {
   const fileInputRef = useRef(null);
   const nextIdRef = useRef(1);
   const [startDate] = useState(() => card.startDate || toKey(new Date()));
@@ -138,6 +141,7 @@ export default function CardDetail({ columnTitle, card, onCancel, onSave }) {
   const [assignees, setAssignees] = useState(card.assignees || []);
   const [files, setFiles] = useState(card.files || []);
   const [comments, setComments] = useState(card.comments || []);
+  const [dependencies, setDependencies] = useState(card.dependencies || EMPTY_DEPENDENCIES);
 
   const [openPanel, setOpenPanel] = useState(null);
   const [isDatesOpen, setIsDatesOpen] = useState(false);
@@ -156,10 +160,13 @@ export default function CardDetail({ columnTitle, card, onCancel, onSave }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onCancel, isDatesOpen, memberDialogFor]);
 
+  const depCount = countDependencies(dependencies);
+
   const hasValue = {
     due: dates.confirmed,
     priority: !!priority,
     assignees: assignees.length > 0,
+    dependencies: depCount > 0,
   };
 
   const chipLabel = (chip) => {
@@ -169,6 +176,7 @@ export default function CardDetail({ columnTitle, card, onCancel, onSave }) {
     }
     if (chip.id === 'priority' && priority) return PRIORITIES[priority];
     if (chip.id === 'assignees' && assignees.length > 0) return `ผู้รับผิดชอบ (${assignees.length})`;
+    if (chip.id === 'dependencies' && depCount > 0) return `ลำดับงาน (${depCount})`;
     return chip.label;
   };
 
@@ -241,6 +249,7 @@ export default function CardDetail({ columnTitle, card, onCancel, onSave }) {
       assignees,
       files,
       comments,
+      dependencies,
     });
   };
 
@@ -372,6 +381,15 @@ export default function CardDetail({ columnTitle, card, onCancel, onSave }) {
                           })}
                         </div>
                       )}
+
+                      {openPanel === 'dependencies' && (
+                        <DependenciesPanel
+                          value={dependencies}
+                          allCards={allCards}
+                          currentCardId={card.id}
+                          onChange={setDependencies}
+                        />
+                      )}
                     </div>
                   )}
                 </div>
@@ -402,6 +420,9 @@ export default function CardDetail({ columnTitle, card, onCancel, onSave }) {
                     </div>
                   </div>
                 )}
+
+                {/* ลำดับงาน */}
+                <DependenciesSummary value={dependencies} allCards={allCards} />
 
                 {/* ไฟล์งานทั้งหมด */}
                 <div>
