@@ -33,7 +33,7 @@ import {
 
 const VIEW_OPTIONS = [
   { key: 'กระดาน', label: 'กระดาน', icon: LayoutGrid },
-  { key: 'ไทม์ไลน์', label: 'ไทม์ไลน์', icon: GanttChart },
+  { key: 'แผนงาน', label: 'แผนงาน', icon: GanttChart },
   { key: 'ปฏิทิน', label: 'ปฏิทิน', icon: Calendar },
   { key: 'แผนที่ความคิด', label: 'แผนที่ความคิด', icon: GitBranch },
 ];
@@ -520,7 +520,7 @@ export default function TrelloBoardView({ assignment, onBack }) {
         <CalendarView />
       ) : currentView === 'แผนที่ความคิด' ? (
         <MindMapView />
-      ) : currentView === 'ไทม์ไลน์' ? (
+      ) : currentView === 'แผนงาน' ? (
         <TimelineView
           columns={columns}
           onCardClick={(columnId, cardId) => setOpenCard({ columnId, cardId })}
